@@ -1,10 +1,4 @@
 // Shared GLSL: header, light, sky, distant peaks, fog, shadows.
-import { norm } from '../math.js';
-
-/** The light sits ahead and to the left, so snow glitters and shadows reach toward the camera. */
-export const SUN = norm([-0.56, 0.43, -0.74]);
-const f = (x) => x.toFixed(5);
-
 export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
@@ -18,7 +12,8 @@ const float EL0 = -.62, EL1 = .42;
 `;
 
 export const SKY = PANO + `
-const vec3 SUN = vec3(${SUN.map(f).join(',')});
+uniform vec3 uSunDir;               // each mountain keeps the light ahead of the rider
+#define SUN uSunDir
 uniform vec3 uSunCol, uAmb, uZen, uHor, uGlow;
 uniform sampler2D uPanoC, uPanoM;
 uniform float uCloudRot, uCloudAmt, uStars, uFogLen, uMurk, uTime;

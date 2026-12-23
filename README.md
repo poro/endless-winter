@@ -53,26 +53,45 @@ Pick on the start screen, or press **M** at any time.
 - **Snowmobiles:** they cross the run, climb towards you or race beside you. Dodge them, or jump over for a bonus.
 - **Bigfoot:** he comes out of the pines and he is hungry. Outrun him, juke him or fly over him.
 
-## The mountain
+## Mountains
 
-Powder Bowl, Pine Glades, Backcountry Lifts, Broken Cliffs and Ice Chute, shuffled forever. Each has its own terrain, trees, rocks and features.
+Pick one on the start screen, next to Snowboard / Ski, or link straight to it with `?mountain=`. The start screen remembers your last pick.
+
+**Endless Peak** (`endless-peak`, the default): Powder Bowl, Pine Glades, Backcountry Lifts, Broken Cliffs and Ice Chute, shuffled forever. Each has its own terrain, trees, rocks and features.
+
+**Wolf Creek Ski Area, CO** (`wolf-creek`): a game-sized take on the real resort, from Alberta Peak (11,904 ft) to the base (10,300 ft), then back to the top for another lap.
+
+| Sector | Terrain | Some of the runs |
+| --- | --- | --- |
+| Alberta Peak | Wind-sculpted summit, frosted "snow ghost" trees | Alberta Peak, Peak Chutes, Boundary Bowl |
+| Knife Ridge | Steep, narrow, cornice drops | Knife Ridge #3, Big Cornice, Horseshoe Bowl |
+| Waterfall Area | Gladed powder, log slides | Waterfall Gully, Erika's Glades, Keith's Glades |
+| Alberta Face & Treasure | Wide bowls under the chairs | Alberta Face, Treasure, Silver Streak |
+| Bonanza | Fast corduroy cruisers | Bonanza Trail, Bonanza Crossover, Kelly Boyce Trail |
+| Base Area | Terrain park and the lodge | Schuss Boom, Whoopsie, Bunny Hop |
+
+There the HUD uses feet and mph and shows the run you are on, its rating (● green, ■ blue, ◆ black, ◆◆ double black) and a small trail map. Run names change from lap to lap. The terrain is generated, not surveyed.
+
+To add a mountain, add an entry to `src/mountains.js` (zones, light, backdrop, units) and a button to the selector in `index.html`.
 
 ## URL options
 
 | Option | Effect |
 | --- | --- |
 | `?demo` | Autopilot rides on its own |
+| `?mountain=wolf-creek` | Choose the mountain: `endless-peak` (default) or `wolf-creek` |
 | `?mode=ski` | Start on skis (`snowboard` is the default) |
-| `?zone=bowl` | Start in a zone: `bowl`, `glade`, `lifts`, `cliffs`, `chute` |
+| `?zone=bowl` | Start in a zone: `bowl`, `glade`, `lifts`, `cliffs`, `chute`; on Wolf Creek `summit`, `ridge`, `waterfall`, `face`, `bonanza`, `base` |
 | `?force=avalanche` | Send only one hazard, often: `avalanche`, `snowmobile`, `bigfoot` |
 | `?seed=42` | A different mountain |
 | `?quality=0.5` | Lower the rendering quality |
 
-Combine them: `?demo&mode=ski&zone=cliffs`.
+Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 
 ## Code
 
 - `src/main.js`: game loop, events, snow effects
+- `src/mountains.js`: the registry of mountains: zones, run names, light, units
 - `src/world.js`, `src/terrain.js`: the mountain as functions of position, and its meshes
 - `src/rider.js`, `src/body.js`, `src/ragdoll.js`: physics, animated rider, crashes
 - `src/hazards.js`, `src/avalanche.js`, `src/sled.js`, `src/yeti.js`: things that chase you

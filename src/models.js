@@ -97,17 +97,17 @@ export class Builder {
   index() { return this.idx.slice(0, this.k); }
 }
 
-const BARK = [0.10, 0.062, 0.042], NEEDLE = [0.028, 0.075, 0.048], WOOD = [0.30, 0.165, 0.080], STEEL = [0.32, 0.35, 0.39], DARK = [0.03, 0.033, 0.04];
+const TRUNK = [0.10, 0.062, 0.042], BARK = TRUNK, GREEN = [0.028, 0.075, 0.048], WOOD = [0.30, 0.165, 0.080], STEEL = [0.32, 0.35, 0.39], DARK = [0.03, 0.033, 0.04];
 
 /** A spruce made of whorls of drooping boughs. Each bough is a small ridged leaf the shader cuts into needles. */
-function pine({ h = 9, r = 1.9, tiers = 15, seed = 1, skirt = 0.10, droop = 0.42, full = true }) {
+function pine({ h = 9, r = 1.9, tiers = 15, seed = 1, skirt = 0.10, droop = 0.42, full = true, needle: NEEDLE = GREEN, bark: BARK = TRUNK, frost = 0 }) {
   const b = new Builder(full ? 3600 : 700), R = rng(seed, 5);
   b.tube([[0, -1.2, 0], [0, h * 0.4, 0], [0, h * 0.96, 0]], [0.17 * h / 9 + 0.05, 0.12, 0.02], BARK, { seg: full ? 7 : 4, sub: 1, cap: false });
   if (!full) {
     // Distant version: nested ragged skirts.
     for (let t = 0; t < 8; t++) {
       const f = t / 7.6, y = mix(skirt * h + 0.25, h * 0.93, f), rad = r * 1.02 * Math.pow(1 - f * 0.93, 0.85), hh = h * 0.20 * (1 - f * 0.45), N = 9, base = b.n, tw = R() * TAU;
-      b.snow = 0.95; b.special = -1;
+      b.snow = 0.95 + frost; b.special = -1;
       b.vert([0, y + hh, 0], [0, 1, 0], NEEDLE, 0.05, 0, 0.3);
       for (let j = 0; j < N; j++) {
         const a = (j / N) * TAU + tw, q = rad * (j % 2 ? 1.08 : 0.74), n = norm([Math.cos(a), 0.75, Math.sin(a)]);
@@ -123,7 +123,7 @@ function pine({ h = 9, r = 1.9, tiers = 15, seed = 1, skirt = 0.10, droop = 0.42
       const a = tw + ((j + (R() - 0.5) * 0.5) / N) * TAU, L = rad * (0.82 + 0.34 * R()), y0 = y + (R() - 0.5) * 0.3, dr = droop * (0.75 + 0.5 * R());
       const D = [Math.cos(a), 0, Math.sin(a)], S = [-D[2], 0, D[0]], tint = 0.75 + 0.5 * R(), base = b.n;
       const W = Math.min(L * 0.46, 0.62) + 0.06;
-      b.snow = 0.75 + 0.35 * R(); b.special = -1;
+      b.snow = 0.75 + 0.35 * R() + frost; b.special = -1;
       for (let k = 0; k <= 3; k++) {
         const u = k / 3, x = L * u, yy = y0 + 0.16 * L * u - dr * L * u * u * 1.05, w = W * [0.42, 1, 0.82, 0.16][k], sag = w * 0.42;
         const T = norm(mad(D, [0, 1, 0], 0.16 - 2.1 * dr * u)), N0 = cross(S, T)[1] > 0 ? cross(S, T) : mul(cross(S, T), -1), c = mul(NEEDLE, tint * (0.55 + 0.75 * u));
@@ -201,6 +201,44 @@ function cabin() {
   }
   b.box([1.35, H + 1.7, -1.4], [0.42, 1.5, 0.42], [0.20, 0.18, 0.175]);
   b.snow = 2; b.box([1.35, H + 3.25, -1.4], [0.48, 0.12, 0.48], [0.9, 0.92, 0.95]);
+  return b;
+}
+
+/** Two posts and a board; the renderer letters it. Faces uphill (+z). */
+function sign() {
+  const b = new Builder(700);
+  for (const s of [-1, 1]) b.box([s * 2.15, 1.2, -0.06], [0.10, 2.2, 0.10], mul(WOOD, 0.6));
+  b.box([0, 2.75, 0], [2.7, 0.58, 0.07], mul(WOOD, 0.7));
+  b.snow = 2; b.box([0, 3.40, 0], [2.74, 0.08, 0.15], [0.9, 0.92, 0.95]);
+  return b;
+}
+/** Base lodge: stone footing, timber walls, lit windows and a deep snow roof. Front faces uphill (+z). */
+function lodge() {
+  const b = new Builder(6000), W = 10, D = 5, H = 6.4, glow = [1.0, 0.56, 0.20], STONE = [0.17, 0.155, 0.15], WHITE = [0.9, 0.92, 0.95];
+  b.box([0, -1.6, 0], [W + 0.25, 3.0, D + 0.25], STONE);
+  b.box([0, 3.9, 0], [W, 2.5, D], mul(WOOD, 0.85));
+  for (let y = 1.7; y < H; y += 0.42) b.box([0, y, 0], [W + 0.06, 0.05, D + 0.06], mul(WOOD, 0.5));
+  for (const s of [-1, 1]) {
+    for (const x of [-W, 0, W]) b.box([x, 3.5, s * (D + 0.05)], [0.22, 2.9, 0.22], mul(WOOD, 0.45));
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 2.1; if (Math.abs(x) < 0.3) continue;
+      b.box([x, 2.75, s * (D + 0.08)], [0.78, 0.86, 0.06], mul(WOOD, 0.4));
+      b.special = -4.0; b.box([x, 2.75, s * (D + 0.12)], [0.66, 0.74, 0.06], glow); b.special = 0;
+      b.box([x, 2.75, s * (D + 0.17)], [0.03, 0.74, 0.04], mul(WOOD, 0.4)); b.box([x, 2.75, s * (D + 0.17)], [0.66, 0.03, 0.04], mul(WOOD, 0.4));
+    }
+    for (const z of [-2.4, 0, 2.4]) { b.special = -4.0; b.box([s * (W + 0.06), 2.9, z], [0.06, 0.8, 0.7], glow); b.special = 0; }
+    // Roof halves along the long axis, then the snow on them.
+    const Z = norm([0, -0.62, s]), Y = norm([0, 1, s * 0.62]), at = (k, up) => add([0, H + 3.45 + up, 0], mul(Z, k));
+    b.box(at(3.35, 0), [W + 1.1, 0.12, 3.5], mul(WOOD, 0.45), 0.05, [1, 0, 0], Y, Z);
+    b.snow = 2; b.box(at(3.3, 0.42), [W + 1.0, 0.30, 3.45], WHITE, 0.05, [1, 0, 0], Y, Z, 0.97); b.snow = 0;
+    const i = b.vert([s * W, H - 0.1, -D], [s, 0, 0], WOOD); b.vert([s * W, H - 0.1, D], [s, 0, 0], WOOD); b.vert([s * W, H + 3.2, 0], [s, 0, 0], WOOD); b.tri(i, i + 1, i + 2);
+  }
+  b.box([0, 5.15, D + 0.2], [4.75, 1.0, 0.08], mul(WOOD, 0.45));
+  b.box([0, 1.2, D + 1.4], [W, 0.10, 1.3], mul(WOOD, 0.7));
+  for (let x = -W; x <= W; x += 2) b.box([x, 1.75, D + 2.6], [0.06, 0.55, 0.06], mul(WOOD, 0.6));
+  b.snow = 1.2; b.box([0, 2.3, D + 2.6], [W, 0.06, 0.09], mul(WOOD, 0.7));
+  b.snow = 0; b.box([6, H + 3.2, -1], [0.75, 2.2, 0.75], STONE);
+  b.snow = 2; b.box([6, H + 5.5, -1], [0.85, 0.14, 0.85], WHITE);
   return b;
 }
 
@@ -315,7 +353,7 @@ export function buildExtras(world, seg, origin) {
   }
   // Haul ropes from this tower to the next.
   const a = world.props(seg).find((p) => p.type === 'tower'), c = a && world.props(seg + 1).find((p) => p.type === 'tower');
-  if (c) for (const s of [-1, 1]) {
+  if (c && a.line === c.line) for (const s of [-1, 1]) {
     const pts = [];
     for (let k = 0; k <= 6; k++) pts.push(P(...cableAt(world, a, c, s, k / 6)));
     b.tube(pts, pts.map(() => 0.035), DARK, { seg: 4, sub: 1, cap: false });
@@ -332,9 +370,14 @@ export function cableAt(world, a, c, side, t) {
 /** [near, far] builders for everything drawn by instancing. */
 export function staticModels() {
   const A = { h: 9.6, r: 1.95, tiers: 17, seed: 2 }, B = { h: 7.6, r: 2.15, tiers: 13, seed: 5, skirt: 0.06, droop: 0.55 }, C = { h: 3.1, r: 1.15, tiers: 8, seed: 8, skirt: 0.04, droop: 0.5 };
+  // Rime-crusted "snow ghosts": tall, thin and nearly white.
+  const RIME = { needle: [0.40, 0.44, 0.50], bark: [0.26, 0.24, 0.24], frost: 0.22 };
+  const X = { h: 11.5, r: 1.02, tiers: 22, seed: 14, skirt: 0.10, droop: 0.62, ...RIME }, Y = { h: 8.6, r: 1.22, tiers: 16, seed: 21, skirt: 0.05, droop: 0.72, ...RIME };
   const one = (b) => [b, b];
   return {
     pineA: [pine(A), pine({ ...A, full: false })], pineB: [pine(B), pine({ ...B, full: false })], pineC: [pine(C), pine({ ...C, full: false })],
+    pineX: [pine(X), pine({ ...X, full: false })], pineY: [pine(Y), pine({ ...Y, full: false })],
+    sign: one(sign()), lodge: one(lodge()),
     snag: one(snag()), rockA: one(rock(3)), rockB: one(rock(12)), cabin: one(cabin()), tower: one(tower()), chair: one(chair()), sled: one(snowmobile()),
   };
 }

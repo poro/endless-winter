@@ -2,8 +2,37 @@
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
+const LONG = {
+  metric: { speed: 3.6, name: 'km/h', dist: (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`), alt: (a) => `${fmt(a)} m`, near: (m) => `${Math.round(m)} m`, up: (m) => `${m.toFixed(1)} m` },
+  imperial: { speed: 2.23694, name: 'mph', dist: (m) => (m < 305 ? `${fmt(m * 3.28084)} ft` : `${(m / 1609.344).toFixed(1)} mi`), alt: (a) => `${fmt(a)} ft`, near: (m) => `${Math.round(m * 3.28084)} ft`, up: (m) => `${Math.round(m * 3.28084)} ft` },
+};
+const BADGE = { g: ['●', 'Green'], b: ['■', 'Blue'], k: ['◆', 'Black'], kk: ['◆◆', 'Double black'] };
+
 export class Hud {
-  constructor() { this.cache = {}; this.visible = true; }
+  constructor() { this.cache = {}; this.visible = true; this.unit = LONG.metric; }
+  /** Units, lead text, selector state and the mini trail map for a mountain. */
+  place(m) {
+    this.unit = LONG[m.units];
+    this.stops = m.stops ? m.stops.length : 0;
+    document.body.dataset.mountain = m.id;
+    this.set('unit', this.unit.name);
+    this.set('lead', m.lead);
+    for (const b of document.querySelectorAll('[data-mountain-pick]')) b.setAttribute('aria-pressed', String(b.dataset.mountainPick === m.id));
+    $('resort').hidden = !this.stops;
+    if (this.stops) { this.path = $('trail'); this.len = this.path.getTotalLength(); }
+  }
+  /** Current named run, lap and the dot on the trail map. t: 0 summit, 1 base. stop: index of the lit label. */
+  resort(run, lap, t, stop, stops) {
+    const [mark, word] = BADGE[run.grade];
+    this.set('runmark', mark); this.set('runname', run.name); this.set('lap', `Lap ${lap}`); this.set('stop', stops[stop]);
+    if (this.cache.grade !== run.grade) { this.cache.grade = run.grade; $('runmark').dataset.grade = run.grade; $('runmark').setAttribute('aria-label', word); }
+    const q = Math.round(t * 200) / 200;
+    if (this.cache.dot === q) return;
+    this.cache.dot = q;
+    const p = this.path.getPointAtLength(q * this.len), dot = $('dot');
+    dot.setAttribute('cx', p.x.toFixed(1)); dot.setAttribute('cy', p.y.toFixed(1));
+    this.path.style.strokeDasharray = `${(q * this.len).toFixed(1)} 999`;
+  }
   set(id, text) { if (this.cache[id] === text) return; this.cache[id] = text; $(id).textContent = text; }
   style(id, prop, v) { const k = id + prop; if (this.cache[k] === v) return; this.cache[k] = v; $(id).style[prop] = v; }
   flag(id, cls, on) { const k = id + '.' + cls; if (this.cache[k] === on) return; this.cache[k] = on; $(id).classList.toggle(cls, on); }
@@ -18,10 +47,10 @@ export class Hud {
   muted(m) { $('mute').textContent = m ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(m)); }
 
   update(r, score, zone, alt) {
-    this.set('speed', String(Math.round(r.speed * 3.6)));
+    this.set('speed', String(Math.round(r.speed * this.unit.speed)));
     this.set('zone', zone);
-    this.set('alt', `${fmt(alt)} m`);
-    this.set('dist', score.dist < 1000 ? `${Math.round(score.dist)} m` : `${(score.dist / 1000).toFixed(1)} km`);
+    this.set('alt', this.unit.alt(alt));
+    this.set('dist', this.unit.dist(score.dist));
     this.set('score', fmt(score.total));
     this.set('best', 'Best ' + fmt(Math.max(score.best, score.total)));
     this.set('combo', '×' + String(+score.combo.toFixed(1)));
@@ -36,7 +65,7 @@ export class Hud {
   danger(gap) {
     this.flag('danger', 'on', gap !== null);
     if (gap === null) return;
-    this.set('gap', `${Math.max(0, Math.round(gap))} m`);
+    this.set('gap', this.unit.near(Math.max(0, gap)));
     this.style('gapbar', 'transform', `scaleX(${Math.max(0, Math.min(1, 1 - gap / 110)).toFixed(2)})`);
     this.flag('danger', 'close', gap < 30);
   }

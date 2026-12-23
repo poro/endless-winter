@@ -1,5 +1,6 @@
 // Game loop: sub-stepped physics, events to score, sound, snow and camera, then render.
-import { World, ZONES, SEG } from './world.js';
+import { World, SEG } from './world.js';
+import { MOUNTAINS, mountain, runAt, liftAt } from './mountains.js';
 import { Terrain } from './terrain.js';
 import { Rider, GRABS } from './rider.js';
 import { BodyMesh } from './body.js';
@@ -21,18 +22,29 @@ import { clamp, mix, add, mul, mad, rand, ease, cross, noise1 } from './math.js'
 const STEP = 1 / 120, HZ = { avalanche: 'avalanche', snowmobile: 'sled', sled: 'sled', bigfoot: 'yeti', yeti: 'yeti' };
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
+const SAVED = 'endless-winter.mountain';
+/** The URL decides. Without it the title screen opens on your last pick, and ?demo on Endless Peak. */
+function choosePlace() {
+  if (params.has('mountain')) return mountain(params.get('mountain'));
+  if (params.has('demo')) return mountain();
+  try { return mountain(localStorage.getItem(SAVED)); } catch { return mountain(); }
+}
 
 function boot() {
   const mobile = matchMedia('(pointer: coarse)').matches;
-  const renderer = new Renderer(canvas, { mobile, quality: params.has('quality') ? Number(params.get('quality')) : null });
-  const quality = renderer.quality, world = new World(Number(params.get('seed')) || 11);
+  let place = choosePlace();
+  const renderer = new Renderer(canvas, { mobile, place, quality: params.has('quality') ? Number(params.get('quality')) : null });
+  const quality = renderer.quality, world = new World(Number(params.get('seed')) || 11, place);
   const terrain = new Terrain(renderer.gl, world, quality), rider = new Rider(world, onEvent), hazards = new Hazards(world, rider, onEvent);
   const body = new BodyMesh(), pilot = new Autopilot(), tracks = new Tracks(), spray = new Spray(quality > 0.8 ? 7000 : 2600), chairs = new Chairs(world);
   const cam = new Camera(), audio = new Audio(), score = new Score(), hud = new Hud();
   const locked = params.has('demo'), stats = { frames: 0, wipes: 0, landed: 0, tricks: [], events: {} };
-  let title = !locked, time = 0, frost = 0, slow = 1, slowFor = 0, lookFor = 0, paused = false, hidden = false, last = performance.now(), ready = false, saveIn = 5, lastD = 0, inp = null, light = params.get('light');
+  let title = !locked, time = 0, frost = 0, slow = 1, slowFor = 0, lookFor = 0, paused = false, hidden = false, last = performance.now(), ready = false, saveIn = 5, lastD = 0, sector = 0, lapNo = 0, inp = null, light = params.get('light');
 
-  const startAt = params.has('zone') && ZONES[params.get('zone')] ? world.findZone(params.get('zone')) + 130 : Number(params.get('d')) || 0;
+  let startAt = 0;
+  const findStart = () => { startAt = Object.hasOwn(world.zones, params.get('zone') ?? '') ? world.findZone(params.get('zone')) + 130 : Number(params.get('d')) || 0; };
+  findStart();
+  hud.place(place);
   rider.mode = params.get('mode') === 'ski' ? 'ski' : 'snowboard';
   hazards.only = HZ[params.get('force')] || null;
   if (hazards.only) hazards.next[hazards.only] = 2.5;
@@ -64,7 +76,7 @@ function boot() {
         const t = nameTrick(e, rider.mode);
         if (!t || e.airT < 0.5) break;
         stats.landed++;
-        say(t.name, t.pts, e.height > 2.5 ? `${e.height.toFixed(1)} m` : '', t.big ? 'big' : '');
+        say(t.name, t.pts, e.height > 2.5 ? hud.unit.up(e.height) : '', t.big ? 'big' : '');
         if (e.clean && e.airT > 0.9) { rider.boost = 0.7 + Math.min(e.airT, 2.4) * 0.45; if (t.big) say('Stomped', 120, 'Speed boost', 'soft', 0.25); }
         if (hazards.leap(e.airT)) say('Cleared the ridge', 300, 'Avalanche loses ground', 'soft');
         break;
@@ -98,7 +110,7 @@ function boot() {
       case 'chomp': audio.roar(0.8); shake(0.8); slowFor = 0.3; score.drop(); note('Caught', 'He is hungry', 'bad'); break;
       case 'bite': audio.bite(); shake(0.5); spray.burst(e.pos, [0, 2, 0], 14, 2); break;
       case 'spit': audio.burp(); break;
-      case 'escaped': if (rider.state !== 'wipe' && rider.state !== 'caught') say(e.close < 7 ? 'Juked Bigfoot' : 'Outran Bigfoot', e.close < 7 ? 750 : 450, `${e.close.toFixed(0)} m away`, 'big'); break;
+      case 'escaped': if (rider.state !== 'wipe' && rider.state !== 'caught') say(e.close < 7 ? 'Juked Bigfoot' : 'Outran Bigfoot', e.close < 7 ? 750 : 450, `${hud.unit.near(e.close)} away`, 'big'); break;
       case 'avalanche': audio.crack(); setTimeout(() => audio.alarm(), 500); shake(0.9); lookFor = 1.7; rider.safe = Math.max(rider.safe, 1.3); note('Avalanche', 'Tuck and run', 'alert'); break;
       case 'avalancheOver': say('Airborne over the avalanche', 800, '', 'big'); break;
       case 'buried': frost = 1.4; audio.puff(2, 300, 2.2); break;
@@ -111,10 +123,33 @@ function boot() {
     const only = hazards.only;
     rider.reset(d); hazards.clear(); hazards.only = only; if (only) hazards.next[only] = 2.5;
     pilot.reset(); tracks.clear(); spray.clear();
-    frost = 0; slowFor = lookFor = 0; lastD = rider.d;
+    frost = 0; slowFor = lookFor = 0; lastD = rider.d; sector = Math.floor(rider.d / world.zlen); lapNo = world.lap(rider.d).n;
     terrain.update(rider.d, 70);
     cam.snap(rider, world, { title });
     hud.live(''); hud.danger(null);
+  }
+  function setMountain(id) {
+    if (!title || !ready || place.id === id) return;
+    place = mountain(id);
+    try { localStorage.setItem(SAVED, place.id); } catch { /* private mode */ }
+    // Behind the loading screen: new slopes, new sky.
+    ready = false;
+    document.body.classList.remove('ready');
+    document.getElementById('bar').style.transform = 'scaleX(0)';
+    terrain.clear();
+    world.use(place); renderer.place(place); hud.place(place);
+    findStart();
+    reset(startAt || place.titleAt);
+  }
+  /** Named sectors, lifts and laps, for mountains that have them. */
+  function tour() {
+    const k = Math.floor(rider.d / world.zlen), { n, t } = world.lap(rider.d), z = world.zones[world.zoneType(k)];
+    hud.resort(runAt(place, rider.d), n + 1, t, z.stop, place.stops);
+    if (k <= sector) return;
+    sector = k;
+    const lift = liftAt(place, k);
+    if (n > lapNo) { lapNo = n; note(`Lap ${n + 1}`, `Back on top at ${hud.unit.alt(place.elevation.top)}`, 'big'); }
+    else note(z.name, lift ? `Under the ${/Lift|Chair|Express$/.test(lift) ? lift : lift + ' chair'}` : '', 'soft');
   }
   function setMode(m, quiet) {
     if (rider.mode === m) return;
@@ -154,6 +189,7 @@ function boot() {
   });
   const click = (id, fn) => document.getElementById(id).addEventListener('click', (e) => { fn(); e.currentTarget.blur(); });
   for (const b of document.querySelectorAll('[data-mode-pick]')) b.addEventListener('click', (e) => { setMode(b.dataset.modePick); if (e.detail > 1) begin(); });
+  for (const b of document.querySelectorAll('[data-mountain-pick]')) b.addEventListener('click', () => { audio.start(); setMountain(b.dataset.mountainPick); });
   click('go', () => begin()); click('mute', mute); click('hide', () => hud.toggle()); click('mode', () => setMode(other())); click('pause', () => pause(!paused)); click('resume', () => pause(false)); click('restart', () => { pause(false); reset(); });
   document.addEventListener('visibilitychange', () => { hidden = document.hidden; last = performance.now(); score.save(); if (audio.ctx && !paused) hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload(); });
@@ -245,7 +281,7 @@ function boot() {
     hud.danger(a && a.state === 'run' ? a.gap : null);
     if (rider.state === 'air' && rider.airT > 0.45) {
       const deg = Math.round(Math.abs(rider.spin) * 57.2958 / 10) * 10, f = Math.abs(rider.flip) > 0.7 ? (rider.flip > 0 ? 'Front' : 'Back') : '', g = rider.grabK > 0.5 ? GRABS[rider.mode][rider.grab] : '';
-      hud.live([`${rider.air.toFixed(1)} m`, f, deg > 40 ? `${deg}°` : '', g].filter(Boolean).join('   '));
+      hud.live([hud.unit.up(rider.air), f, deg > 40 ? `${deg}°` : '', g].filter(Boolean).join('   '));
     } else if (rider.state === 'grind') hud.live(`${rider.grindName}  ${rider.railT.toFixed(1)} s`);
     else hud.live('');
   }
@@ -254,7 +290,7 @@ function boot() {
     const y = hazards.yeti, d = rider.d;
     const bodies = [{ key: 'rider', builder: body.update(rider, time), origin: rider.pos, show: true, white: rider.white }];
     if (y) bodies.push({ key: 'yeti', builder: y.build(), origin: y.pos, show: true, shells: 14 });
-    const pal = weather(d, light);
+    const pal = weather(d, light, place.light);
     renderer.render({ cam, time, d, terrain, tracks, spray, chairs, bodies, pal, lamps, frost, sleds: hazards.sleds, puffs: hazards.avalanche || { n: 0 }, focus: rider.pos, rush: title ? 0 : clamp((rider.speed - 21) / 15) });
   }
 
@@ -278,12 +314,15 @@ function boot() {
     stats.frames++;
     renderer.adapt(ms);
     audio.update(rider, hazards, time);
-    if (!title) hud.update(rider, score, ZONES[world.zone(rider.d)].name, world.altitude(rider.pos[1]));
+    if (title) return;
+    hud.update(rider, score, world.zones[world.zone(rider.d)].name, world.elevation(rider.d, rider.pos[1]));
+    if (place.stops) tour();
   }
 
   // Console playground, also used by the automated checks.
   window.__EW = {
-    world, rider, hazards, cam, renderer, terrain, score, spray, tracks, pilot, stats, audio, input, draw, tick, reset, begin, setMode,
+    world, rider, hazards, cam, renderer, terrain, score, spray, tracks, pilot, stats, audio, input, draw, tick, reset, begin, setMode, setMountain, MOUNTAINS,
+    get place() { return place; },
     get ready() { return ready; }, get inp() { return inp; }, get time() { return time; },
     pause: (p) => { paused = p; last = performance.now(); },
     force: (kind, sub) => hazards.spawn(HZ[kind], sub),
@@ -292,7 +331,7 @@ function boot() {
     pop: (up = 11) => { rider.vel[1] = up; rider.popped = true; rider.launch('ollie'); },
     glError: () => renderer.gl.getError(),
   };
-  if (!locked) { rider.reset(Number(params.get('d')) || (startAt || 330)); lastD = rider.d; }
+  if (!locked) { rider.reset(Number(params.get('d')) || (startAt || place.titleAt)); lastD = rider.d; }
   else { rider.reset(startAt); lastD = rider.d; }
   requestAnimationFrame((t) => { last = t; frame(t); });
 }

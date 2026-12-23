@@ -1,18 +1,22 @@
 // WebGL2 renderer: baked panoramas, sun shadows, pressed tracks, HDR MSAA scene, bloom, post.
 import { program, use, set, mesh, upload, texture, target } from './gl.js';
-import { FULL_VS, SKY_FS, SUN } from './shaders/common.js';
-import { NOISE_FS, NORMAL_FS, VOLUME_FS, CLOUD_FS, PEAKS_FS } from './shaders/bake.js';
+import { FULL_VS, SKY_FS } from './shaders/common.js';
+import { NOISE_FS, NORMAL_FS, VOLUME_FS, CLOUD_FS, PEAKS_FS, WISP_FS, SANJUAN_FS } from './shaders/bake.js';
 import { SNOW_VS, SNOW_FS, TRACK_VS, TRACK_FS, TRACK_TILE } from './shaders/snow.js';
 import { MODEL_VS, MODEL_FS, DEPTH_VS, DEPTH_FS } from './shaders/model.js';
 import * as X from './shaders/fx.js';
+import { SIGN_VS, SIGN_FS, signAtlas } from './shaders/sign.js';
+import { mountain, signTexts } from './mountains.js';
 import { staticModels } from './models.js';
 import { SEG } from './world.js';
 import { perspective, viewMatrix, mulMat, dot, cross, norm, clamp, mod, IDENT } from './math.js';
 
 const SLICES = 64, MAX_PUFF = 700;
+// Backdrops a mountain can ask for: [peaks, clouds].
+const PANORAMAS = { cloudsea: [PEAKS_FS, CLOUD_FS], sanjuan: [SANJUAN_FS, WISP_FS] };
 
 export class Renderer {
-  constructor(canvas, { mobile = false, quality = null } = {}) {
+  constructor(canvas, { mobile = false, quality = null, place = mountain() } = {}) {
     const gl = (this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }));
     if (!gl) throw new Error('WebGL2 is not available in this browser.');
     const dbg = gl.getExtension('WEBGL_debug_renderer_info'), name = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
@@ -27,9 +31,11 @@ export class Renderer {
     this.prog = Object.fromEntries(Object.entries({
       sky: [FULL_VS, SKY_FS], snow: [SNOW_VS, SNOW_FS], track: [TRACK_VS, TRACK_FS], model: [MODEL_VS, MODEL_FS], depth: [DEPTH_VS, DEPTH_FS],
       spray: [X.SPRAY_VS, X.SPRAY_FS], puff: [X.PUFF_VS, X.PUFF_FS], flake: [X.FLAKE_VS, X.FLAKE_FS],
+      sign: [SIGN_VS, SIGN_FS],
       bright: [FULL_VS, X.BRIGHT_FS], down: [FULL_VS, X.DOWN_FS], up: [FULL_VS, X.UP_FS], post: [FULL_VS, X.POST_FS],
     }).map(([k, [v, f]]) => [k, program(gl, v, f, k)]));
     this.bakeNoise();
+    this.sun = place.sun;
     this.initShadow();
     this.initTracks();
     this.models = {};
@@ -43,7 +49,7 @@ export class Renderer {
     gl.bindVertexArray(this.puff.vao);
     gl.vertexAttribDivisor(0, 1); gl.vertexAttribDivisor(1, 1);
     this.chairInst = gl.createBuffer();
-    this.initPanoramas();
+    this.place(place);
     this.resize();
     gl.vertexAttrib4f(4, 0, 0, 0, 1);
     gl.vertexAttrib4f(5, 0, 1, 0, 0);
@@ -83,8 +89,27 @@ export class Renderer {
     }
   }
 
+  /** Light, backdrop and sign lettering for a mountain. Call bakeSlice until it returns 1 afterwards. */
+  place(m) {
+    const gl = this.gl;
+    this.sun = m.sun;
+    this.aimSun();
+    for (const t of [this.peaks, this.clouds]) if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteProgram(t.prog.p); }
+    this.initPanoramas(PANORAMAS[m.panorama]);
+    if (this.signs) gl.deleteTexture(this.signs.tex);
+    this.signs = null;
+    const texts = signTexts(m);
+    if (!texts.length) return;
+    const { canvas, rect } = signAtlas(texts), tex = texture(gl, canvas.width, canvas.height, { mips: true }), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    this.signs = { tex, rect };
+  }
+
   // Peaks and clouds are ray-marched once, a strip per frame while the title is up.
-  initPanoramas() {
+  initPanoramas([peaksFS, cloudFS]) {
     const gl = this.gl, q = this.quality;
     const make = (w, h, vs) => {
       const t = target(gl, texture(gl, w, h, { wrap: gl.REPEAT, wrapT: gl.CLAMP_TO_EDGE, mips: true }), w, h);
@@ -93,8 +118,8 @@ export class Renderer {
       return { ...t, prog: program(gl, FULL_VS, vs, 'panorama') };
     };
     const big = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), q > 0.8 ? 8192 : q > 0.5 ? 4096 : 1536);
-    this.peaks = make(big, big >> 3, PEAKS_FS);
-    this.clouds = make(q > 0.8 ? 4096 : q > 0.5 ? 2048 : 768, q > 0.8 ? 1024 : q > 0.5 ? 512 : 192, CLOUD_FS);
+    this.peaks = make(big, big >> 3, peaksFS);
+    this.clouds = make(q > 0.8 ? 4096 : q > 0.5 ? 2048 : 768, q > 0.8 ? 1024 : q > 0.5 ? 512 : 192, cloudFS);
     this.slice = 0;
   }
   /** Returns load progress 0..1. */
@@ -103,7 +128,7 @@ export class Renderer {
     if (this.slice >= SLICES) return 1;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     for (const t of [this.peaks, this.clouds]) {
-      use(gl, t.prog, { uVol: this.volume, uNoise: this.noise, uSunDir: SUN });
+      use(gl, t.prog, { uVol: this.volume, uNoise: this.noise, uSunDir: this.sun });
       const w = t.w / SLICES;
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(Math.floor(this.slice * w), 0, Math.ceil(w * n), t.h);
@@ -123,13 +148,12 @@ export class Renderer {
     this.shadow = target(gl, tex, N, N, gl.DEPTH_ATTACHMENT);
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
-    this.sR = norm(cross([0, 1, 0], SUN));
-    this.sU = cross(SUN, this.sR);
   }
+  aimSun() { this.sR = norm(cross([0, 1, 0], this.sun)); this.sU = cross(this.sun, this.sR); }
   /** Orthographic sun view that follows the rider, snapped to whole texels to stop shimmer. */
   shadowMatrix(eye, focus) {
     const R = 78, D = 170, texel = (2 * R) / this.shadowN, m = new Float32Array(16);
-    [this.sR, this.sU, SUN].forEach((ax, r) => {
+    [this.sR, this.sU, this.sun].forEach((ax, r) => {
       const c = dot(ax, focus), snapped = r < 2 ? Math.round(c / texel) * texel : c, k = r < 2 ? 1 / R : -1 / D;
       for (let i = 0; i < 3; i++) m[i * 4 + r] = ax[i] * k;
       m[12 + r] = (dot(ax, eye) - snapped) * k;
@@ -318,7 +342,7 @@ export class Renderer {
 
     const W = this.win, T = TRACK_TILE - 2, d = -eye[2];
     const common = {
-      uVP: VP, uTime: time % 1000, uNoise: this.noise, uNormal: this.normal, uPanoC: this.clouds.tex, uPanoM: this.peaks.tex,
+      uVP: VP, uSunDir: this.sun, uTime: time % 1000, uNoise: this.noise, uNormal: this.normal, uPanoC: this.clouds.tex, uPanoM: this.peaks.tex,
       uSunCol: pal.sun, uAmb: pal.amb, uZen: pal.zen, uHor: pal.hor, uGlow: pal.glow, uFogLen: pal.fog, uMurk: pal.murk, uStars: pal.stars,
       uCloudRot: time * 0.00012, uCloudAmt: 1,
       uShadow: this.shadow.tex, uShadowM: SM, uShadowTexel: this.shadowTexel,
@@ -332,6 +356,16 @@ export class Renderer {
     use(gl, prog.model, common);
     this.drawModels(prog.model, v, eye, false);
 
+    if (this.signs) {
+      use(gl, prog.sign, common, { uTex: this.signs.tex });
+      gl.bindVertexArray(this.empty);
+      for (const c of v.terrain.live.values()) for (const p of c.signs) {
+        if (-p.d > eye[2] || eye[2] + p.d > 420) continue;                  // behind the lens, or too far to read
+        const s = Math.sin(p.yaw), k = Math.cos(p.yaw), w = p.sw, h = p.sw * 0.1875;
+        set(gl, prog.sign, { uC: [p.x - s * p.sz - eye[0], p.gy + p.sy - eye[1], -p.d + k * p.sz - eye[2]], uW: [k * w, 0, s * w], uH: [0, h, 0], uRect: this.signs.rect[p.label] });
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+    }
     use(gl, prog.snow, common);
     for (const c of v.terrain.live.values()) {
       set(gl, prog.snow, { uOff: [c.o[0] - eye[0], c.o[1] - eye[1], c.o[2] - eye[2]] });
@@ -389,7 +423,7 @@ export class Renderer {
     }
     gl.disable(gl.BLEND);
 
-    const sf = dot(SUN, b.fwd), sx = dot(SUN, b.right) / (sf * tan * aspect), sy = dot(SUN, b.up) / (sf * tan);
+    const sf = dot(this.sun, b.fwd), sx = dot(this.sun, b.right) / (sf * tan * aspect), sy = dot(this.sun, b.up) / (sf * tan);
     use(gl, prog.post, common, {
       uTex: this.scene.tex, uBloom: this.bloom[0].tex, uFrost: v.frost, uAspect: aspect, uSpeed: v.rush, uExposure: pal.exp, uShaft: pal.sun,
       uSunUv: [sx * 0.5 + 0.5, sy * 0.5 + 0.5], uSunVis: sf > 0 ? clamp(1.7 - Math.max(Math.abs(sx), Math.abs(sy))) * (1 - pal.murk) : 0,

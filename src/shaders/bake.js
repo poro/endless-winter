@@ -177,3 +177,77 @@ void main(){
   vec2 c = mix(rockLit, seaLit, w);
   o = vec4(clamp(c/vec2(1.25,1.),0.,1.), 1.-exp(-pow(t/40000.,1.3)), 1.);
 }`;
+
+
+/** Thin layers for a bright San Juan day: a warm bank along the horizon and torn wisps around the sun. Same channels as CLOUD_FS. */
+export const WISP_FS = HEAD + `
+uniform sampler2D uNoise; uniform vec3 uSunDir;
+in vec2 vUv; out vec4 o;
+void main(){
+  float az = (vUv.x-.5)*6.2831853, y = vUv.y*vUv.y, c = sqrt(max(1.-y*y,0.));
+  vec3 d = vec3(cos(az)*c, y, sin(az)*c);
+  float mu = max(dot(d,uSunDir),0.);
+  // Horizon bank: lumpy tops, flat base. Whole turns of noise so the seam at the back closes.
+  vec2 q = vec2(vUv.x*4., y*3.1);
+  float n = textureLod(uNoise, q, 0.).r, m = textureLod(uNoise, vec2(vUv.x*11., y*9.+.3), 0.).b, k = textureLod(uNoise, vec2(vUv.x*2., .4), 0.).a;
+  float top = .085 + .10*(k-.35) + .055*(n-.5) + .035*(m-.4);
+  float bank = smoothstep(top, top-.035, y)*smoothstep(.0,.05,y)*smoothstep(.22,.55,n*.7+k*.5);
+  float edge = smoothstep(top-.055, top-.005, y);
+  // High wisps on a flat layer, stretched downwind and thickest near the sun.
+  vec2 p = d.xz/(y+.16);
+  vec2 w = vec2(textureLod(uNoise,p*.05,0.).r, textureLod(uNoise,p*.05+.5,0.).r)-.5;
+  mat2 r = mat2(.86,.5,-.5,.86);
+  float s1 = textureLod(uNoise, r*p*vec2(.045,.13)+w*.12, 0.).r, s2 = textureLod(uNoise, r*p*vec2(.16,.42)+w*.3, 0.).r, s3 = textureLod(uNoise, p*.021+.2, 0.).a;
+  float near = pow(mu,9.);
+  float wisp = smoothstep(.62-.16*near,.98-.14*near, s1*.62+s2*.28+s3*.22)*smoothstep(.10,.26,y)*(.30+.55*near);
+  float al = clamp(bank*.85 + wisp*(1.-bank*.85), 0., 1.);
+  float lit = mix(.30+.45*edge+.25*pow(mu,4.), .46+.5*pow(mu,10.), wisp/max(wisp+bank,.001));
+  o = vec4(lit*al, (.72+.2*edge)*al, 0., al);
+}`;
+
+/** A ring of snow-covered San Juan summits over dark forested valleys. Same channels as PEAKS_FS. */
+export const SANJUAN_FS = HEAD + HASH + PANO + `
+uniform vec3 uSunDir;
+in vec2 vUv; out vec4 o;
+vec3 nd(vec2 x){                                  // value noise with derivatives
+  ivec2 i = ivec2(floor(x)); vec2 f = fract(x), u = f*f*f*(f*(f*6.-15.)+10.), du = 30.*f*f*(f*(f-2.)+1.);
+  float a = h3(ivec3(i,7)).x, b = h3(ivec3(i+ivec2(1,0),7)).x, c = h3(ivec3(i+ivec2(0,1),7)).x, d = h3(ivec3(i+ivec2(1,1),7)).x;
+  return vec3(a+(b-a)*u.x+(c-a)*u.y+(a-b-c+d)*u.x*u.y, du*(vec2(b-a,c-a)+(a-b-c+d)*u.yx));
+}
+float land(vec2 p, int oct){
+  float r = length(p), a = 0., b = 1.; vec2 d = vec2(0.), q = p/4300.+vec2(11.3,4.6);
+  for(int i=0;i<oct;i++){
+    vec3 n = nd(q); d += n.yz;
+    a += b*n.x/(1.+dot(d,d)); b *= .47; q = mat2(1.6,-1.2,1.2,1.6)*q;
+  }
+  float hill = smoothstep(2200.,6500.,r), mid = smoothstep(8500.,14500.,r), far = smoothstep(20000.,31000.,r);
+  return -1500. + a*(hill*950. + mid*1750. + far*1300.) + mid*120.;
+}
+void main(){
+  float az = (vUv.x-.5)*6.2831853, el = mix(EL0,EL1,vUv.y);
+  vec3 d = vec3(cos(az)*cos(el), sin(el), sin(az)*cos(el));
+  o = vec4(0.);
+  if(el > .30) return;
+  float t = 1400., pt = t; bool hit = false;
+  for(int i=0;i<320;i++){
+    vec3 p = d*t; float e = p.y - land(p.xz,8);
+    if(e < 0.){ hit = true; break; }
+    if(t>52000. || (el>0. && p.y>4300.)) break;
+    pt = t; t += max(e*.30, t*.0022);
+  }
+  if(!hit) return;
+  for(int i=0;i<7;i++){ float m = .5*(pt+t); vec3 p = d*m; if(p.y < land(p.xz,8)) t = m; else pt = m; }
+  vec3 p = d*t; float e = max(t*.0012, 6.);
+  vec3 N = normalize(vec3(land(p.xz-vec2(e,0.),11)-land(p.xz+vec2(e,0.),11), 2.*e, land(p.xz-vec2(0.,e),11)-land(p.xz+vec2(0.,e),11)));
+  float sh = 1.;
+  for(float s=140.; s<7000.; s*=1.32){ vec3 q = p+uSunDir*s+vec3(0.,30.,0.); sh = min(sh, smoothstep(-.03,.05,(q.y-land(q.xz,7))/s)); }
+  float grain = nd(p.xz/170.).x-.5, fine = nd(p.xz/55.+9.).x-.5, patchy = nd(p.xz/1300.+5.).x-.5 + .45*(nd(p.xz/480.).x-.5);
+  float snow = smoothstep(.42,.64, N.y + .16*grain);
+  // Spruce below treeline, broken by snowy meadows and avalanche paths.
+  float wood = smoothstep(60.,-160., p.y + 380.*patchy + 300.*grain + 260.*fine)*smoothstep(.34,.20, patchy+.30*grain+.45*fine);
+  float alb = mix(mix(.15,.92,snow), .09+.16*(fine+.5)*(grain+.6), wood*.95), nl = max(dot(N,uSunDir),0.);
+  vec2 c = vec2(alb*nl*sh, alb*(.55+.45*N.y));
+  float haze = 1.-exp(-pow(t/34000.,1.25));
+  haze = max(haze, .55*smoothstep(-700.,-1500.,p.y));                  // cold air pooled in the valleys
+  o = vec4(clamp(c/vec2(1.25,1.),0.,1.), haze, 1.);
+}`;

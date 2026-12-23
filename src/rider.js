@@ -257,7 +257,7 @@ export class Rider {
       p.gy ??= this.world.height(p.x, p.d);
       if (y > p.gy + p.top * 0.92) continue;
       if (q < p.r + 0.34) {
-        if (v > 8) return this.wipe({ p: 'Hugged a pine', s: 'Met a dead tree', r: 'Kissed a boulder', c: 'Nobody home', t: 'Lift tower, padded' }[p.type[0]]);
+        if (v > 8) return this.wipe({ sign: 'Read the trail sign up close', lodge: 'Straight into the lodge' }[p.type] ?? { p: 'Hugged a pine', s: 'Met a dead tree', r: 'Kissed a boulder', c: 'Nobody home', t: 'Lift tower, padded' }[p.type[0]]);
         this.pos[0] += (dx / (q || 1)) * 0.2; this.vel = mul(this.vel, 0.8);
       } else if (v > 15 && !p.shaved && dd > 0) { p.shaved = true; this.emit('shave', { type: p.type }); }
     }
