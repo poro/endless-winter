@@ -1,0 +1,73 @@
+// Keyboard, mouse and touch, reduced to one small record the physics reads.
+import { clamp } from './math.js';
+
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', KeyQ: 'corkL', KeyE: 'corkR', KeyC: 'look' };
+const GRAB = ['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'], DIGIT = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
+
+export class Input {
+  constructor(el, on) {
+    this.held = new Set(); this.btn = new Set(); this.jumpAt = -1; this.drag = null; this.nextGrab = 0;
+    addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (KEYS[e.code] || e.code === 'Space') e.preventDefault();
+      if (e.repeat) return;
+      this.held.add(e.code);
+      if (e.code === 'Space') this.jump();
+      on.key(e.code, e);
+    });
+    addEventListener('keyup', (e) => this.held.delete(e.code));
+    addEventListener('blur', () => this.release());
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      on.press();
+      if (this.drag && this.drag.id !== e.pointerId) { this.jump(); return; }
+      el.setPointerCapture?.(e.pointerId);
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), far: 0, y0: e.clientY, ty: performance.now() };
+    });
+    el.addEventListener('pointermove', (e) => {
+      const g = this.drag;
+      if (!g || g.id !== e.pointerId) return;
+      const r = clamp(Math.min(innerWidth, innerHeight) * 0.15, 46, 110), now = performance.now();
+      if (now - g.ty > 170) { g.ty = now; g.y0 = e.clientY; }
+      if (g.y0 - e.clientY > r * 0.62) { this.jump(); g.y0 = e.clientY; g.y = e.clientY; g.ty = now; } // swipe up
+      g.dx = (e.clientX - g.x) / r; g.dy = (e.clientY - g.y) / r;
+      g.far = Math.max(g.far, Math.hypot(g.dx, g.dy));
+      // The anchor trails the finger, so reversing direction responds at once.
+      if (Math.abs(g.dx) > 1.15) { g.x = e.clientX - Math.sign(g.dx) * r * 1.15; g.dx = Math.sign(g.dx) * 1.15; }
+      if (Math.abs(g.dy) > 1.3) { g.y = e.clientY - Math.sign(g.dy) * r * 1.3; g.dy = Math.sign(g.dy) * 1.3; }
+    });
+    const end = (e) => {
+      const g = this.drag;
+      if (!g || g.id !== e.pointerId) return;
+      if (e.type === 'pointerup' && performance.now() - g.t < 240 && g.far < 0.25) this.jump();
+      this.drag = null;
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    for (const b of document.querySelectorAll('[data-act]')) {
+      const act = b.dataset.act;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); if (act === 'jump') this.jump(); if (act === 'grab') this.nextGrab = (this.nextGrab + 1) % 6; this.btn.add(act); });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => this.btn.delete(act));
+    }
+  }
+  release() { this.held.clear(); this.btn.clear(); this.drag = null; }
+  jump() { this.jumpAt = performance.now(); }
+  consumeJump() { this.jumpAt = -1; }
+
+  read(air) {
+    const on = (a) => [...this.held].some((k) => KEYS[k] === a), g = this.drag;
+    let steer = (on('right') ? 1 : 0) - (on('left') ? 1 : 0), up = on('up'), down = on('down');
+    if (g) {
+      if (Math.abs(g.dx) > 0.14) steer = clamp(steer + g.dx, -1, 1);
+      if (air) { up ||= g.dy < -0.75; down ||= g.dy > 0.75; } else down ||= g.dy > 0.95;
+    }
+    let grab = [...this.held].reduce((a, k) => Math.max(a, GRAB.indexOf(k), DIGIT.indexOf(k)), -1);
+    if (this.btn.has('grab')) grab = this.nextGrab;
+    return {
+      steer, tuck: up && !air || this.btn.has('tuck'), brake: down && !air, jump: performance.now() - this.jumpAt < 150,
+      flip: air ? (up ? 1 : 0) - (down ? 1 : 0) : 0, cork: (on('corkR') ? 1 : 0) - (on('corkL') ? 1 : 0), grab, look: on('look'),
+    };
+  }
+}

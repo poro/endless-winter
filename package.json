@@ -1,0 +1,7 @@
+{
+  "name": "endless-winter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-engine WebGL2 snowboarding and skiing game"
+}

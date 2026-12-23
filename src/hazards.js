@@ -1,0 +1,73 @@
+// Decides what the mountain throws at you next, and owns whatever is currently out there.
+import { rand, clamp, ease } from './math.js';
+import { Yeti } from './yeti.js';
+import { spawnSled } from './sled.js';
+import { Avalanche } from './avalanche.js';
+
+export class Hazards {
+  constructor(world, rider, emit) { this.world = world; this.rider = rider; this.emit = emit; this.clear(); }
+  clear() { this.yeti = null; this.sleds = []; this.avalanche = null; this.next = { sled: 11, yeti: 27, avalanche: 48 }; this.count = { sled: 0, yeti: 0, avalanche: 0 }; this.only = null; }
+
+  spawn(kind, sub) {
+    const r = this.rider, w = this.world;
+    this.count[kind]++;
+    if (kind === 'sled') {
+      const s = spawnSled(w, r, sub);
+      this.sleds.push(s);
+      this.emit('sled', s);
+      return s;
+    }
+    if (kind === 'avalanche') { this.avalanche = new Avalanche(w, r, 112); this.emit('avalanche', this.avalanche); return this.avalanche; }
+    // Hide beside a trunk near the edge of the run if there is one.
+    const d = r.d + rand(66, 88), row = w.row(d);
+    let x = row.c + (Math.random() < 0.5 ? -1 : 1) * Math.min(row.width * 0.75, 22), best = 1e9;
+    for (const p of w.around(d, 14, 14)) if (p.type[0] === 'p' && p.type !== 'pineC') { const q = Math.abs(Math.abs(p.x - r.pos[0]) - 15) + Math.abs(p.d - d) * 0.2; if (q < best) { best = q; x = p.x + (p.x > row.c ? -1.9 : 1.9); this.hide = p.d; } }
+    this.yeti = new Yeti(w, x, best < 14 ? this.hide + 0.6 : d, r, this.emit);
+    this.emit('yeti', this.yeti);
+    return this.yeti;
+  }
+
+  step(h, active) {
+    const r = this.rider, n = this.next;
+    if (active && r.state !== 'wipe' && r.state !== 'caught') {
+      if (!this.only || this.only === 'sled') n.sled -= h;
+      if ((!this.only || this.only === 'yeti') && !this.avalanche) n.yeti -= h;
+      if ((!this.only || this.only === 'avalanche') && !this.yeti) n.avalanche -= h;
+      if (n.sled <= 0 && this.sleds.length < 2) { this.spawn('sled'); n.sled = this.only ? 7 : rand(13, 23); }
+      if (n.yeti <= 0 && !this.yeti && !this.avalanche) { this.spawn('yeti'); n.yeti = this.only ? 8 : rand(38, 60); }
+      if (n.avalanche <= 0 && !this.avalanche && !this.yeti && r.state === 'ride') { this.spawn('avalanche'); n.avalanche = this.only ? 12 : rand(62, 95); }
+    }
+    if (this.yeti) { this.yeti.step(h); if (this.yeti.done) this.yeti = null; }
+    for (const s of this.sleds) {
+      s.step(h);
+      const dx = s.x - r.pos[0], dd = s.d - r.d, q = Math.hypot(dx, dd), hi = r.pos[1] - s.y;
+      if (r.state === 'wipe' || r.state === 'caught') continue;
+      // Hit test against the sled's own box.
+      const f = -dx * Math.sin(s.a) - dd * Math.cos(s.a), l = -dx * Math.cos(s.a) + dd * Math.sin(s.a);
+      if (Math.abs(f) < 1.95 && Math.abs(l) < 0.95 && hi > -1.4) {
+        if (hi < 1.45) { if (r.safe <= 0) { r.wipe('Run over by a snowmobile'); s.passed = true; this.emit('sledHit', s); } }
+        else if (!s.over) { s.over = s.passed = true; this.emit('sledOver', s); }
+      }
+      s.min = Math.min(s.min ?? 99, q);
+      if (!s.passed && s.min < 3.4 && q > s.min + 2.5) { s.passed = true; this.emit('sledDodge', s); }
+    }
+    this.sleds = this.sleds.filter((s) => !s.done);
+    const a = this.avalanche;
+    if (a) {
+      a.step(h);
+      const g = a.gap;
+      if (a.state === 'run') {
+        if (g < 0.5 && r.state !== 'caught') {
+          if (r.air > 5) { if (!a.above) { a.above = true; this.emit('avalancheOver', a); } }
+          else if (r.state !== 'wipe' && r.safe <= 0) { r.wipe('Swallowed by the avalanche', [r.vel[0], 5, -Math.max(20, r.speed)]); a.caught = true; a.state = 'fade'; this.emit('buried', a); }
+        }
+        if (r.state === 'wipe' && !a.caught && a.t > 6 && g < 25) a.state = 'fade';
+        if (g > 135 && a.t > 5) { a.state = 'fade'; }
+      }
+      if (a.state === 'fade' && !a.told) { a.told = true; if (!a.caught && r.state !== 'wipe') this.emit('outrun', a); }
+      if (a.done) this.avalanche = null;
+    }
+  }
+  /** A big clean air during the chase buys distance. */
+  leap(airT) { const a = this.avalanche; if (a && a.state === 'run' && airT > 1.1) { a.d -= 22; a.saved++; return true; } return false; }
+}

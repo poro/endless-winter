@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Endless Winter</title>
+  <meta name="description" content="Snowboard or ski down a mountain that never ends. Built from code, with no engine and no assets.">
+  <meta name="theme-color" content="#16314f">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body data-mode="snowboard">
+  <canvas id="view" aria-label="Endless Winter game view"></canvas>
+
+  <div id="hud">
+    <div class="stat left">
+      <div><span id="speed" class="num">0</span> <small>km/h</small></div>
+      <div class="sub"><b id="zone"></b><br><span id="alt"></span> &ensp;<span id="dist"></span></div>
+    </div>
+    <div class="stat right">
+      <div id="score" class="num">0</div>
+      <div class="sub"><span id="best">Best 0</span> <span id="combo">×1</span></div>
+      <div class="track"><i id="combobar"></i></div>
+    </div>
+    <div id="danger" role="alert">
+      <b>Avalanche</b> <span id="gap"></span>
+      <div class="track"><i id="gapbar"></i></div>
+    </div>
+    <div id="callouts" role="status"></div>
+    <div id="balance"><i id="needle"></i></div>
+    <div id="live" aria-live="off"></div>
+  </div>
+
+  <div id="tools">
+    <button id="mode" aria-label="Switch between snowboard and skis">Snowboard</button>
+    <button id="pause">Pause</button>
+    <button id="mute" aria-pressed="false">Sound on</button>
+    <button id="hide">Hide HUD</button>
+  </div>
+  <div id="pads">
+    <button data-act="tuck">Tuck</button>
+    <button data-act="grab">Grab</button>
+    <button data-act="jump">Jump</button>
+  </div>
+
+  <div id="paused">
+    <h2>Paused</h2>
+    <div><button id="resume" class="main">Keep riding</button> <button id="restart">Restart from the top</button></div>
+  </div>
+
+  <main id="intro">
+    <h1>Endless<br>Winter</h1>
+    <p id="lead">One mountain, no bottom. Carve it, spin off it, and stay ahead of whatever is coming down behind you.</p>
+    <div class="pick" role="group" aria-label="Choose your ride">
+      <button data-mode-pick="snowboard" aria-pressed="true">
+        <svg viewBox="0 0 64 40" aria-hidden="true"><path d="M6 27c-3-1-3-5 1-5l4 3h42l4-3c4 0 4 4 1 5l-4 3H10z"/><path d="M22 25l3-9 8-3 6 12M33 13l2-7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>Snowboard</b><span>Deep carves, big pop</span>
+      </button>
+      <button data-mode-pick="ski" aria-pressed="false">
+        <svg viewBox="0 0 64 40" aria-hidden="true"><path d="M4 33h48c5 0 7-3 8-6l-3-1c-1 3-2 4-5 4H4zM8 27h44c4 0 6-3 7-6l-3-1c-1 3-2 4-4 4H8z"/><path d="M28 24l4-8-5-7M27 9l12 6-9 13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>Ski</b><span>Quick edges, fast tuck</span>
+      </button>
+    </div>
+    <dl class="keys">
+      <div><dt>A&ensp;D</dt><dd>Carve, spin in the air</dd></div>
+      <div><dt>W&ensp;S</dt><dd>Tuck and brake, frontflip and backflip in the air</dd></div>
+      <div><dt>Space</dt><dd>Jump</dd></div>
+      <div><dt>Q&ensp;E</dt><dd>Cork left or right in the air</dd></div>
+      <div><dt>J&thinsp;K&thinsp;L&thinsp;U&thinsp;I&thinsp;O</dt><dd class="for-board">Indy, Melon, Mute, Method, Stalefish, Tail grab</dd><dd class="for-ski">Mute, Safety, Japan, Daffy, Spread eagle, Tail grab</dd></div>
+      <div><dt>M&ensp;R&ensp;P</dt><dd>Switch ride, restart, pause</dd></div>
+      <div><dt>C&ensp;N&ensp;H</dt><dd>Look back, sound, hide HUD</dd></div>
+    </dl>
+    <dl class="touch">
+      <div><dt>Drag sideways</dt><dd>Carve, spin in the air</dd></div>
+      <div><dt>Swipe up or tap</dt><dd>Jump</dd></div>
+      <div><dt>Drag up / down in the air</dt><dd>Frontflip / backflip</dd></div>
+      <div><dt>Buttons</dt><dd>Tuck, grab, jump</dd></div>
+    </dl>
+    <button id="go" class="main"><span class="keys">Drop in</span><span class="touch">Drop in</span></button>
+  </main>
+  <div id="load"><span>Raising the mountain</span><div class="track"><i id="bar"></i></div></div>
+  <noscript>Endless Winter needs JavaScript and WebGL2.</noscript>
+</body>
+</html>
