@@ -310,7 +310,8 @@ function snowmobile() {
 
 /** Kickers, rails and lift cables that must fit the snow, built per chunk relative to its origin. */
 export function buildExtras(world, seg, origin) {
-  const b = new Builder(1500), P = (x, y, d) => [x - origin[0], y - origin[1], origin[2] - d];
+  // misplacedExtras keeps the first release's sign slip, which draws these far down the hill from where they are ridden.
+  const b = new Builder(1500), dz = world.m.misplacedExtras ? origin[2] : -origin[2], P = (x, y, d) => [x - origin[0], y - origin[1], dz - d];
   for (const f of world.features(seg)) {
     if (f.type === 'kicker') {
       const N = 10, w = f.w / 2;

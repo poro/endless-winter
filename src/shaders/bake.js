@@ -199,7 +199,7 @@ void main(){
   mat2 r = mat2(.86,.5,-.5,.86);
   float s1 = textureLod(uNoise, r*p*vec2(.045,.13)+w*.12, 0.).r, s2 = textureLod(uNoise, r*p*vec2(.16,.42)+w*.3, 0.).r, s3 = textureLod(uNoise, p*.021+.2, 0.).a;
   float near = pow(mu,9.);
-  float wisp = smoothstep(.62-.16*near,.98-.14*near, s1*.62+s2*.28+s3*.22)*smoothstep(.10,.26,y)*(.30+.55*near);
+  float wisp = smoothstep(.62-.16*near,.98-.14*near, s1*.62+s2*.28+s3*.22)*smoothstep(.10,.26,y)*(.14+.68*near);
   float al = clamp(bank*.85 + wisp*(1.-bank*.85), 0., 1.);
   float lit = mix(.30+.45*edge+.25*pow(mu,4.), .46+.5*pow(mu,10.), wisp/max(wisp+bank,.001));
   o = vec4(lit*al, (.72+.2*edge)*al, 0., al);
@@ -241,11 +241,12 @@ void main(){
   vec3 N = normalize(vec3(land(p.xz-vec2(e,0.),11)-land(p.xz+vec2(e,0.),11), 2.*e, land(p.xz-vec2(0.,e),11)-land(p.xz+vec2(0.,e),11)));
   float sh = 1.;
   for(float s=140.; s<7000.; s*=1.32){ vec3 q = p+uSunDir*s+vec3(0.,30.,0.); sh = min(sh, smoothstep(-.03,.05,(q.y-land(q.xz,7))/s)); }
-  float grain = nd(p.xz/170.).x-.5, fine = nd(p.xz/55.+9.).x-.5, patchy = nd(p.xz/1300.+5.).x-.5 + .45*(nd(p.xz/480.).x-.5);
+  float grain = nd(p.xz/170.).x-.5, patchy = 0., amp = 1.; vec2 q = p.xz/1500.+5.;
+  for(int i=0;i<6;i++){ patchy += amp*(nd(q).x-.5); amp *= .55; q = mat2(1.6,-1.2,1.2,1.6)*q+2.7; }
   float snow = smoothstep(.42,.64, N.y + .16*grain);
   // Spruce below treeline, broken by snowy meadows and avalanche paths.
-  float wood = smoothstep(60.,-160., p.y + 380.*patchy + 300.*grain + 260.*fine)*smoothstep(.34,.20, patchy+.30*grain+.45*fine);
-  float alb = mix(mix(.15,.92,snow), .09+.16*(fine+.5)*(grain+.6), wood*.95), nl = max(dot(N,uSunDir),0.);
+  float wood = smoothstep(80.,-220., p.y + 420.*patchy)*smoothstep(.50,.22, patchy+.25*(N.y-.8));
+  float alb = mix(mix(.15,.92,snow), .08+.10*(grain+.5), wood*.93), nl = max(dot(N,uSunDir),0.);
   vec2 c = vec2(alb*nl*sh, alb*(.55+.45*N.y));
   float haze = 1.-exp(-pow(t/34000.,1.25));
   haze = max(haze, .55*smoothstep(-700.,-1500.,p.y));                  // cold air pooled in the valleys

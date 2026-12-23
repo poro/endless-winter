@@ -35,12 +35,12 @@ button:focus-visible { outline: 2px solid var(--warm); outline-offset: 3px; }
 #runmark { display: inline-block; font-style: normal; font-size: 13px; line-height: 1; padding: 3px 5px; margin-right: 3px; border-radius: 5px; background: #f6faff; text-shadow: none; letter-spacing: -.04em; }
 #runmark[data-grade="g"] { color: #0f8a3f; } #runmark[data-grade="b"] { color: #1560c8; } #runmark[data-grade^="k"] { color: #0b0c10; }
 #resort svg { display: block; width: 138px; margin-top: 7px; overflow: visible; opacity: .92; }
-#resort .ridge { fill: rgb(var(--ink) / .34); stroke: rgb(255 255 255 / .55); stroke-width: 1; stroke-linejoin: round; }
-#resort .line { fill: none; stroke: rgb(255 255 255 / .38); stroke-width: 1.6; }
+#resort .ridge { fill: rgb(var(--ink) / .55); stroke: rgb(255 255 255 / .55); stroke-width: 1; stroke-linejoin: round; }
+#resort .line { fill: none; stroke: rgb(255 255 255 / .5); stroke-width: 1.6; }
 #trail { fill: none; stroke: var(--warm); stroke-width: 2.2; }
 #resort .stops { fill: #f6faff; }
 #dot { fill: var(--hot); stroke: #fff; stroke-width: 1.5; }
-.where { font-size: 12px; margin-top: 2px; opacity: .9; }
+.where { font-size: 12px; white-space: nowrap; margin-top: 2px; opacity: .9; }
 #lap { font-weight: 700; margin-right: 4px; }
 
 #danger {

@@ -17,7 +17,7 @@ const PEAK_ZONES = {
 // Names and ratings from bonvo.ski; double blacks follow the resort trail map.
 const R = (list) => list.split('|').map((s) => { const [name, grade] = s.split(':'); return { name, grade }; });
 const WOLF_ZONES = {
-  summit:    { name: 'Alberta Peak',             stop: 0, fall: 0.42, width: 38, hill: 6.0, bump: 0.32, wall: 20, crag: 0.35, trees: 0.02, side: 0.42, rocks: 0.12, ice: 0.04, groom: 0,    jumps: 0.75, wood: 0.05, rails: 0.00, rime: 1.0,  wind: 1.0,
+  summit:    { name: 'Alberta Peak',             stop: 0, fall: 0.42, width: 38, hill: 6.0, bump: 0.32, wall: 20, crag: 0.35, trees: 0.03, side: 0.66, rocks: 0.09, ice: 0.04, groom: 0,    jumps: 0.75, wood: 0.05, rails: 0.00, rime: 1.0,  wind: 1.0,
     runs: R('Alberta Peak:kk|Peak Chutes:kk|Boundary Bowl:k|Alberta Peak:kk|Step Bowl:k|The Notch:k') },
   ridge:     { name: 'Knife Ridge',              stop: 1, fall: 0.46, width: 30, hill: 5.0, bump: 0.36, wall: 46, crag: 0.9,  trees: 0.03, side: 0.45, rocks: 0.30, ice: 0.10, groom: 0,    jumps: 0.65, wood: 0.05, rails: 0.00, rime: 0.92, wind: 0.8, cliff: '3',
     runs: R('Knife Ridge #3:kk|Big Cornice:k|Horseshoe Bowl:kk|Knife Ridge Gully #1:kk|Knife Ridge Gully #2:kk|Horseshoe Bowl:kk') },
@@ -36,6 +36,7 @@ export const MOUNTAINS = {
     id: 'endless-peak', name: 'Endless Peak', subtitle: 'Five wild zones, no bottom',
     lead: 'One mountain, no bottom. Carve it, spin off it, and stay ahead of whatever is coming down behind you.',
     zones: PEAK_ZONES, first: ['bowl', 'glade', 'lifts', 'cliffs', 'chute'], order: 'shuffle', zoneLength: 576,
+    misplacedExtras: true, // delete this line to draw kickers, rails and lift cables where they really are
     units: 'metric', sun: norm([-0.56, 0.43, -0.74]), panorama: 'cloudsea', titleAt: 330,
     light: { order: ['gold', 'noon', 'storm', 'noon', 'alpen', 'moon'], length: 1050 },
   },
@@ -45,7 +46,7 @@ export const MOUNTAINS = {
     // Six sectors make one lap from the summit to the base; zoneLength must be a multiple of three segments per run.
     zones: WOLF_ZONES, first: ['summit', 'ridge', 'waterfall', 'face', 'bonanza', 'base'], order: 'lap', zoneLength: 432, runLength: 144,
     units: 'imperial', elevation: { top: 11904, base: 10300 }, sun: norm([0.42, 0.40, -0.82]), panorama: 'sanjuan', titleAt: 150,
-    stops: ['Alberta Peak', 'Knife Ridge', 'Alberta Face', 'Base'],
+    stops: ['Alberta Peak', 'Knife Ridge / Horseshoe', 'Alberta Face / Treasure', 'Bonanza / Base'],
     light: { order: ['bluebird', 'bluebird', 'afternoon', 'bluebird', 'flurry', 'bluebird', 'alpen'], length: 1296 },
     lodgeSign: 'WOLF CREEK SKI AREA',
   },
