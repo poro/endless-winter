@@ -68,8 +68,10 @@ The browser remembers your gear, and other riders see it in multiplayer. **B** h
 
 ## Levels and points
 
+- Skis and boards have small feel perks, shown on their cards: **Speed** (top speed), **Carve** (edge grip and turning), **Pop** (jump height and spin speed) and **Powder** (glide in deep snow). None is above 15%, and the starter gear is the baseline. They are the `perks` in `src/gear.js`.
 - **XP** raises your level and rank, from Bunny Hill (Lv 1) to Alpine Legend (Lv 8 and up, without end). **Pts** are for the shop. You start with 250.
-- Both come from distance (more on edge), tricks (combos count), dropping in from the top of a lift (+60 Pts) and finishing a lap at Wolf Creek (+150 Pts).
+- Both come from distance (more on edge), tricks and dodges (combos count), dropping in from the top of a lift (+60 Pts) and finishing a lap at Wolf Creek (+150 Pts).
+- Chain clean tricks and hazard dodges for a Pts and XP multiplier: ×1, ×1.25, ×1.5, ×2, ×2.5, then ×3. Each link gives you 12 seconds for the next; air, rails and lifts stop the clock. A wipeout or the Yeti ends the chain.
 - Better gear unlocks at levels 1 to 6. Prices and levels are the `SHELF` table in `src/progression.js`.
 - Everything is stored in the browser. Gear you wore before levels existed stays yours.
 
@@ -161,4 +163,4 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 - `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, level, trick, custom, visible), `enable()`, `disable()`, `join(code)`
 - `__EW.zen`: `state` (`ride`, `boarding`, `lift`, `unloading`, `rest`), `liftName`, `progress` (0 base to 1 top), `altitude`, `startLift()`, `dropIn()`, `startRest()`
 - `__EW.shop`: `open`, `phase`, `look`, `jokes`, `spots` (shops near you), `enter()`, `close()`, `choose(kind, id)` (kind is `ski`, `board`, `outfit` or `head`), `craft(mode)`, `joke()`
-- `__EW.prog`: `level`, `xp`, `points`, `rank`, `next`, `owned` (ids per kind), `customs`, `trying`, `view`, `SHELF`, `PATTERNS`, `offer(kind, id)`, `grant(pts, xp)`, `buy(kind, id)`, `sell(kind, id)`, `craftCustom(design)`, `tryOn(kind, id)` (inside the shop), `equip(kind, id)`, `tab(kind)`
+- `__EW.prog`: `level`, `xp`, `points`, `rank`, `next`, `combo`, `comboLeft`, `perks` (of the equipped ride), `owned` (ids per kind), `customs`, `trying`, `view`, `SHELF`, `PATTERNS`, `offer(kind, id)`, `grant(pts, xp)`, `buy(kind, id)`, `sell(kind, id)`, `craftCustom(design)`, `tryOn(kind, id)` (inside the shop), `equip(kind, id)`, `tab(kind)`

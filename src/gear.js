@@ -58,19 +58,28 @@ const arrow = (t, x, top) => {                                                  
 };
 
 const SKI = { L: 0.86, w: 0.052, waist: 0.012, tail: 0.25, th: 0.012, rise: 0.13 }, BOARD = { L: 0.79, w: 0.145, waist: 0.022, tail: 1, th: 0.012, rise: 0.10 };
+// Feel perks, as fractions on top of the starter gear: speed (top speed), carve (edge and turn), pop (jump height and spin speed), powder (glide in deep snow: off the edges, and half as much on ungroomed runs).
+// Small on purpose: better gear should feel better without deciding a race.
+const PERKS = [['pop', 'Pop'], ['speed', 'Speed'], ['carve', 'Carve'], ['powder', 'Powder']], perks = (p = {}) => Object.freeze({ speed: 0, carve: 0, pop: 0, powder: 0, ...p });
+const BASELINE = perks(), CRAFTED = perks({ pop: 0.08, carve: 0.06 });
+/** The perks of a ski or board by id. Anything unknown rides like the starter gear. */
+export const perksOf = (kind, id) => find(kind, id)?.perks ?? BASELINE;
+/** ['Pop +12%', 'Speed +8%'], or ['Baseline']. */
+export const perkText = (p) => { const list = PERKS.filter(([k]) => p[k]).map(([k, name]) => `${name} +${Math.round(p[k] * 100)}%`); return list.length ? list : ['Baseline']; };
+
 export const SKIS = [
-  { id: 'classic', name: 'Classic Alpine', note: 'Race-day red and gold', art: classic, shape: SKI },
-  { id: 'powder', name: 'Wolf Creek Powder Fatties', note: 'Extra wide for 430 inches a year', art: powder, shape: { ...SKI, w: 0.074, waist: 0.013, rise: 0.17, tail: 0.5 } },
-  { id: 'neon', name: 'Neon Twin-Tips', note: 'Loud in both directions', art: neon, shape: { ...SKI, L: 0.80, w: 0.057, tail: 0.95 } },
-  { id: 'wood', name: 'Vintage Wood', note: 'Grandpa approved', art: wood, shape: { ...SKI, L: 0.96, w: 0.047, waist: 0.006, tail: 0.1, rise: 0.19 } },
-  { id: 'patrol', name: 'Patrol Issue', note: 'First chair, last sweep', art: patrol, shape: { ...SKI, w: 0.06 } },
+  { id: 'classic', name: 'Classic Alpine', note: 'Race-day red and gold', art: classic, shape: SKI, perks: BASELINE },
+  { id: 'powder', name: 'Wolf Creek Powder Fatties', note: 'Extra wide for 430 inches a year', art: powder, shape: { ...SKI, w: 0.074, waist: 0.013, rise: 0.17, tail: 0.5 }, perks: perks({ powder: 0.15, speed: 0.06 }) },
+  { id: 'neon', name: 'Neon Twin-Tips', note: 'Loud in both directions', art: neon, shape: { ...SKI, L: 0.80, w: 0.057, tail: 0.95 }, perks: perks({ carve: 0.10 }) },
+  { id: 'wood', name: 'Vintage Wood', note: 'Grandpa approved', art: wood, shape: { ...SKI, L: 0.96, w: 0.047, waist: 0.006, tail: 0.1, rise: 0.19 }, perks: perks({ powder: 0.12 }) },
+  { id: 'patrol', name: 'Patrol Issue', note: 'First chair, last sweep', art: patrol, shape: { ...SKI, w: 0.06 }, perks: perks({ speed: 0.06, carve: 0.08 }) },
 ];
 export const BOARDS = [
-  { id: 'sunset', name: 'Sunset Camber', note: 'Peaks at golden hour', art: sunset, shape: BOARD },
-  { id: 'carbon', name: 'All-Mountain Carbon', note: 'Light, stiff, serious', art: carbon, shape: BOARD },
-  { id: 'pagosa', name: 'Pagosa Pine', note: 'Tall timber, full moon', art: pagosa, shape: { ...BOARD, w: 0.152, L: 0.82 } },
-  { id: 'retro', name: 'Retro Stripes', note: 'Straight from 1978', art: retro, shape: { ...BOARD, waist: 0.012, rise: 0.12 } },
-  { id: 'arrow', name: 'Straight Arrow', note: 'For the bow side of the shop', art: arrow, shape: { ...BOARD, L: 0.81 } },
+  { id: 'sunset', name: 'Sunset Camber', note: 'Peaks at golden hour', art: sunset, shape: BOARD, perks: BASELINE },
+  { id: 'carbon', name: 'All-Mountain Carbon', note: 'Light, stiff, serious', art: carbon, shape: BOARD, perks: perks({ pop: 0.12, speed: 0.08, carve: 0.08 }) },
+  { id: 'pagosa', name: 'Pagosa Pine', note: 'Tall timber, full moon', art: pagosa, shape: { ...BOARD, w: 0.152, L: 0.82 }, perks: perks({ powder: 0.12 }) },
+  { id: 'retro', name: 'Retro Stripes', note: 'Straight from 1978', art: retro, shape: { ...BOARD, waist: 0.012, rise: 0.12 }, perks: perks({ carve: 0.10 }) },
+  { id: 'arrow', name: 'Straight Arrow', note: 'For the bow side of the shop', art: arrow, shape: { ...BOARD, L: 0.81 }, perks: perks({ speed: 0.07, carve: 0.09 }) },
 ];
 
 const kit = (id, name, note, hex, paint) => { const [jacket, panel, pants, helmet, glove, boot, lens] = C(hex); return { id, name, note, hex: hex.split(' ').slice(0, 3).map((h) => '#' + h), kit: { jacket, panel, pants, helmet, glove, boot, lens, paint } }; };
@@ -152,7 +161,7 @@ function custom(kind, id) {
   if (hit) return hit;
   const d = decodeDesign(id);
   if (!d) return null;
-  const item = { id, name: kind === 'ski' ? 'Custom Skis' : 'Custom Snowboard', note: PATTERNS.find(([p]) => p === d.pattern)[1], custom: true, design: d, mesh: Object.values(d).join(), art: customArt(d, kind), shape: kind === 'ski' ? { ...SKI, w: 0.060 } : BOARD };
+  const item = { id, name: kind === 'ski' ? 'Custom Skis' : 'Custom Snowboard', note: PATTERNS.find(([p]) => p === d.pattern)[1], custom: true, design: d, mesh: Object.values(d).join(), art: customArt(d, kind), shape: kind === 'ski' ? { ...SKI, w: 0.060 } : BOARD, perks: CRAFTED };
   if (customs.size >= 64) customs.delete(customs.keys().next().value);
   customs.set(key, item);
   return item;

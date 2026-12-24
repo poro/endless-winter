@@ -5,7 +5,7 @@ import { BodyMesh, gearMesh, addGear } from './body.js';
 import { Builder } from './models.js';
 import { SKIS, BOARDS, OUTFITS, HEADGEAR, STARTER, drawGear, find } from './gear.js';
 import { CUSTOM_COST, CUSTOM_MAX } from './progression.js';
-import { Designer } from './designer.js';
+import { Designer, perkPills } from './designer.js';
 import { gus, GUS, STAND, HERO, FLOOR } from './shopmodel.js';
 import { JOKES, QUIPS, Deck } from './jokes.js';
 import { add, sub, mul, norm, cross, mix, clamp, ss, ease, rand, TAU } from './math.js';
@@ -253,6 +253,7 @@ export class Shop {
     else if (kind === 'head') { pic = document.createElement('i'); pic.innerHTML = `<svg viewBox="0 0 48 42" aria-hidden="true" fill="currentColor" stroke-linecap="round">${item.icon}</svg>`; }
     else { pic = document.createElement('i'); pic.className = 'swatch'; for (const h of [item.hex[0], item.hex[1], item.hex[2]]) { const q = document.createElement('u'); q.style.background = h; pic.append(q); } if (item.id === 'neon') pic.firstChild.style.background = 'linear-gradient(100deg,#ff2f9e 0 30%,#16e0ff 30% 55%,#ffe92e 55% 75%,#5a22d6 75%)'; if (item.id === 'camo') pic.firstChild.style.background = 'radial-gradient(circle at 20% 30%,#4d6b3a 0 22%,transparent 23%),radial-gradient(circle at 70% 65%,#8a7a4e 0 20%,transparent 21%),radial-gradient(circle at 85% 15%,#20261c 0 24%,transparent 25%),radial-gradient(circle at 40% 85%,#20261c 0 20%,transparent 21%),#1f3d2b'; }
     c.type = 'button'; c.dataset.item = item.id; t.textContent = this.game.prog.name(kind, item.id) || item.name; n.textContent = item.note; c.append(pic, t, n, e);
+    if (item.perks) c.insertBefore(perkPills(item.perks), e);
     if (item.custom) { const tag = document.createElement('u'); tag.className = 'custom'; tag.textContent = 'Custom'; c.append(tag); c.dataset.custom = ''; }
     this.tap(c, () => this.choose(kind, item.id));
     return c;

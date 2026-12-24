@@ -4,6 +4,7 @@ import { clamp, mix, ss, ease, wrapPi, rand, add, mul, mad, dot, cross, norm, le
 import { SEG } from './world.js';
 import { pose } from './body.js';
 import { Ragdoll } from './ragdoll.js';
+import { perksOf } from './gear.js';
 
 const G = 14, GAIR = 12.5, PI = Math.PI, UP = [0, 1, 0];
 
@@ -43,6 +44,8 @@ export class Rider {
   get calm() { return this.state === 'lift' || this.state === 'rest'; }
   get d() { return -this.pos[2]; }
   get speed() { return len(this.vel); }
+  /** What the skis or board under these feet add. Read from the look every time, so a change of gear counts at once. */
+  get perks() { const kind = this.mode === 'ski' ? 'ski' : 'board'; return perksOf(kind, this.look?.[kind]); }
   get air() { return this.state === 'air' ? Math.max(0, this.pos[1] - this.world.height(this.pos[0], this.d)) : 0; }
 
   step(h, inp) {
@@ -58,29 +61,32 @@ export class Rider {
   }
 
   ride(h, inp) {
-    const w = this.world, k = FEEL[this.mode], x = this.pos[0], d = this.d, row = w.row(d);
+    const w = this.world, k = FEEL[this.mode], p = this.perks, x = this.pos[0], d = this.d, row = w.row(d);
     const n = (this.n = w.normal(x, d));
     this.ice = row.ice;
-    this.steer += (inp.steer - this.steer) * ease(k.edge, h);
+    this.steer += (inp.steer - this.steer) * ease(k.edge * (1 + p.carve), h);
     const v0 = this.speed;
 
     // The board wants to run down the fall line; the banks of the valley steer you home.
     const down = Math.atan2(n[0], -n[2]), run = Math.atan2(w.center(d + 4) - w.center(d - 4), 8), home = mix(run, down, clamp(Math.hypot(n[0], n[2]) * 2));
     const off = Math.abs(x - row.c) - row.width;
-    this.heading += (this.steer * k.turn * (inp.brake ? 1.35 : 1) / (1 + v0 * 0.011) + clamp(wrapPi(home - this.heading), -1, 1) * (Math.abs(inp.steer) > 0.1 ? 0.35 : 1.25)) * h;
+    this.heading += (this.steer * k.turn * (1 + p.carve) * (inp.brake ? 1.35 : 1) / (1 + v0 * 0.011) + clamp(wrapPi(home - this.heading), -1, 1) * (Math.abs(inp.steer) > 0.1 ? 0.35 : 1.25)) * h;
     if (off > 4) this.heading += wrapPi((x > row.c ? -0.75 : 0.75) + run - this.heading) * clamp(off / 26) * 2.4 * h;
     this.heading = run + clamp(wrapPi(this.heading - run), -1.25, 1.25);
 
     const f = flat([Math.sin(this.heading), 0, -Math.cos(this.heading)], n), s = cross(f, n);
     let vf = dot(this.vel, f), vs = dot(this.vel, s);
     // Edges turn sideways motion into forward motion and throw the rest away as spray.
-    const grip = k.grip * mix(1, 0.38, row.ice) * (inp.brake ? 0.55 : 1), before = Math.hypot(vf, vs);
+    const grip = k.grip * (1 + p.carve) * mix(1, 0.38, row.ice) * (inp.brake ? 0.55 : 1), before = Math.hypot(vf, vs);
     vs *= Math.exp(-grip * h);
     vf += (before - Math.hypot(vf, vs)) * 0.82 * (vf < 0 ? -1 : 1);
     this.slip = Math.abs(vs);
     this.tuck += ((inp.tuck ? 1 : 0) - this.tuck) * ease(6, h);
     this.brake += ((inp.brake ? 1 : 0) - this.brake) * ease(7, h);
-    const drag = mix(k.drag, k.tuck, this.tuck) * (this.boost > 0 ? 0.55 : 1);
+    // Top speed goes with one over the root of the drag, so +8% speed takes a square. Snow is deep off the edges of the run, half as deep
+    // in the middle where nobody grooms, and never on ice.
+    const deep = Math.max(ss(-0.45 * row.width, 0, off), 0.5 * (1 - row.groom)) * (1 - row.ice), glide = (1 + p.speed) * (1 + p.powder * deep);
+    const drag = mix(k.drag, k.tuck, this.tuck) * (this.boost > 0 ? 0.55 : 1) / (glide * glide);
     vf += (-G * f[1] - G * mix(0.05, 0.015, row.ice) - drag * vf * vf - this.slip * 0.25) * h;
     vs += -G * s[1] * 0.3 * h;
     if (this.boost > 0) vf += 6.5 * h;
@@ -93,7 +99,7 @@ export class Rider {
     if (gy - this.pos[1] > 0.45 && kick && this.safe <= 0) return this.wipe('Clipped the kicker');
     if (inp.jump) {
       inp.jump = false;
-      this.vel[1] = Math.max(this.vy, this.vel[1]) + k.pop + this.tuck * 0.5;
+      this.vel[1] = Math.max(this.vy, this.vel[1]) + k.pop * Math.sqrt(1 + p.pop) + this.tuck * 0.5; // height goes with the square of this
       this.popped = true;
       return this.launch('ollie');
     }
@@ -147,7 +153,7 @@ export class Rider {
     if (!inp.steer || this.airT > 0.22) this.steerHeld = 0;
     const flipIn = this.trickable && !this.flipHeld ? inp.flip : 0, cork = this.trickable ? inp.cork : 0;
     const spinIn = this.trickable && !this.steerHeld ? clamp(inp.steer + cork, -1, 1) : 0;
-    if (spinIn) this.spinV += (spinIn * 8.2 - this.spinV) * ease(9, h);
+    if (spinIn) this.spinV += (spinIn * 8.2 * (1 + this.perks.pop) - this.spinV) * ease(9, h);
     else { // let go: drift to the nearest clean half turn
       const to = Math.round((this.spin + this.spinV * 0.10) / PI) * PI;
       this.spinV += (clamp((to - this.spin) * 9, -7, 7) - this.spinV) * ease(14, h);
@@ -240,7 +246,7 @@ export class Rider {
     const end = d >= f.d + f.len;
     if (end || inp.jump) {
       const e = { time: this.railT, name: this.grindName, spin: Math.round(Math.abs(this.railSpin) / PI) * 180 };
-      this.vel[1] += inp.jump ? FEEL[this.mode].pop : 1.6;
+      this.vel[1] += inp.jump ? FEEL[this.mode].pop * Math.sqrt(1 + this.perks.pop) : 1.6;
       inp.jump = false;
       this.popped = true;
       const yaw = this.grindYaw;

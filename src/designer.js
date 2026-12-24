@@ -1,5 +1,5 @@
 // The Design tab: a form for one custom pair of skis or snowboard. The shop shows the draft and rings it up.
-import { PATTERNS, BASES, ACCENTS, EDGES, cleanDesign, cleanTitle, encodeDesign, drawGear, find } from './gear.js';
+import { PATTERNS, BASES, ACCENTS, EDGES, cleanDesign, cleanTitle, encodeDesign, drawGear, find, perksOf, perkText } from './gear.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const PLACES = ['Wolf Creek', 'Pagosa', 'Alberta Peak', 'Knife Ridge', 'Midnight', 'Treasure Falls', 'San Juan', 'First Chair', 'Backcountry', 'Blue Moon'];
@@ -10,6 +10,8 @@ export function randomName(kind) {
   return Math.random() < 0.4 && s.length < 21 ? `${s} ${90 + Math.floor(Math.random() * 40)}` : s;
 }
 const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
+/** A row of small pills with what a ski or board is good at. */
+export const perkPills = (perks) => { const el = make('small', { className: 'perks' }); for (const t of perkText(perks)) el.append(make('u', { textContent: t }), ' '); return el; };
 
 export class Designer {
   /** on: { tap(el, fn), changed(spun) }. spun: the piece itself changed, not only its colours. */
@@ -28,7 +30,7 @@ export class Designer {
     const dice = make('button', { type: 'button', id: 'design-dice', textContent: 'Random name' });
     on.tap(dice, () => { this.draft.name = randomName(this.draft.kind); this.show(); on.changed(false); });
     this.el = make('div', { id: 'design' },
-      row('Craft', group('Craft', 'ride', [button('kind', 'ski', { textContent: 'Skis' }), button('kind', 'board', { textContent: 'Snowboard' })])),
+      row('Craft', group('Craft', 'ride', [button('kind', 'ski', { textContent: 'Skis' }), button('kind', 'board', { textContent: 'Snowboard' })]), perkPills(perksOf(this.draft.kind, this.id))),
       row('Name', make('div', { className: 'naming' }, this.input, dice)),
       row('Graphic', group('Graphic', 'patterns', PATTERNS.map(([id, name]) => button('pattern', id, {}, make('canvas'), make('span', { textContent: name }))))),
       swatches('base', 'Base color', BASES), swatches('accent', 'Accent color', ACCENTS), swatches('edge', 'Edge trim', EDGES));

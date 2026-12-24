@@ -14,7 +14,7 @@ import { Skiers } from './skiers.js';
 import { Multiplayer } from './multiplayer.js';
 import { Shop } from './shop.js';
 import { Progress, SHELF } from './progression.js';
-import { loadLook, saveLook, find, decodeDesign, PATTERNS } from './gear.js';
+import { loadLook, saveLook, find, decodeDesign, perksOf, PATTERNS } from './gear.js';
 import { Camera } from './camera.js';
 import { Renderer } from './renderer.js';
 import { Input } from './input.js';
@@ -83,13 +83,16 @@ function boot() {
   hud.mode(rider.mode);
   if (locked) hud.playing(true);
 
-  const say = (name, base, detail = '', tone = '', step = 0.5) => {
+  /** link: 'trick' and 'dodge' add to the chain that multiplies Pts and XP; '' is paid at the going rate. */
+  const say = (name, base, detail = '', tone = '', step = 0.5, link = 'trick') => {
     const pts = score.trick(name, base, step);
     stats.tricks.push(name);
     if (stats.tricks.length > 400) stats.tricks.shift();
     if (title) return;
-    if (earning()) prog.trick(pts);
-    hud.callout(name, `${detail ? detail + '  ' : ''}+${pts.toLocaleString('en-US')}`, tone);
+    // Combos and dodges say what they earned in the callout itself; anything else gets the small toast by the balance.
+    const paid = earning() ? prog.trick(pts, !!link) : null, loud = paid && link && (paid.mult > 1 || link === 'dodge');
+    if (paid && !loud) hud.earned(paid.points);
+    hud.callout(name, `${detail ? detail + '  ' : ''}+${pts.toLocaleString('en-US')}`, tone, loud ? `+${paid.points} Pts${paid.mult > 1 ? ` · ×${paid.mult} Combo!` : ''}` : '');
     audio.chime(Math.round((score.combo - 1) * 1.4));
   };
   const note = (a, b, tone) => { if (!title) hud.callout(a, b, tone); };
@@ -109,28 +112,28 @@ function boot() {
         const t = nameTrick(e, rider.mode);
         if (!t || e.airT < 0.5) break;
         stats.landed++;
-        say(t.name, t.pts, e.height > 2.5 ? hud.unit.up(e.height) : '', t.big ? 'big' : '');
-        if (e.clean && e.airT > 0.9) { rider.boost = 0.7 + Math.min(e.airT, 2.4) * 0.45; if (t.big) say('Stomped', 120, 'Speed boost', 'soft', 0.25); }
-        if (hazards.leap(e.airT)) say('Cleared the ridge', 300, 'Avalanche loses ground', 'soft');
+        say(t.name, t.pts, e.height > 2.5 ? hud.unit.up(e.height) : '', t.big ? 'big' : '', 0.5, e.clean ? 'trick' : ''); // a sketchy landing pays, but does not build the chain
+        if (e.clean && e.airT > 0.9) { rider.boost = 0.7 + Math.min(e.airT, 2.4) * 0.45; if (t.big) say('Stomped', 120, 'Speed boost', 'soft', 0.25, ''); }
+        if (hazards.leap(e.airT)) say('Cleared the ridge', 300, 'Avalanche loses ground', 'soft', 0.5, 'dodge');
         break;
       }
       case 'grindOn': audio.clank(); spray.burst(p, mul(v, 0.3), 24, 1.6); shake(0.15); break;
       case 'grindOff': if (!e.fell && e.time > 0.18) say((e.spin ? e.spin + ' to ' : '') + (e.spin ? e.name.toLowerCase() : e.name), 160 + e.time * 420 + e.spin * 0.7, `${e.time.toFixed(1)} s`); break;
-      case 'shave': say(e.type[0] === 'p' ? 'Tree shave' : 'Close shave', 60, '', 'soft', 0.1); break;
+      case 'shave': say(e.type[0] === 'p' ? 'Tree shave' : 'Close shave', 60, '', 'soft', 0.1, ''); break;
       case 'wipe': {
         stats.wipes++;
         spray.burst(p, [v[0] * 0.6, 3, v[2] * 0.6], 520, 6.5, 1.1, 2.4);
         audio.crash(); shake(1.3);
         frost = Math.max(frost, 0.75);
         slowFor = 0.55;
-        score.drop(); saveIn = 5;
+        score.drop(); prog.drop(); saveIn = 5;
         note('Wipeout', e.reason, 'bad');
         break;
       }
       case 'up': note('Back on your feet', '', 'soft'); break;
       case 'sled': note('Snowmobile', { cross: 'Crossing the run', climb: 'Coming up at you', race: 'Rival on your shoulder' }[e.kind], 'alert'); break;
-      case 'sledDodge': say('Sled dodge', 180, '', '', 0.25); break;
-      case 'sledOver': say('Over the snowmobile', 650, '', 'big'); break;
+      case 'sledDodge': say('Sled dodge', 180, '', '', 0.25, 'dodge'); break;
+      case 'sledOver': say('Over the snowmobile', 650, '', 'big', 0.5, 'dodge'); break;
       case 'yeti': break;
       case 'roar': audio.roar(1); shake(0.45); note('Yeti', 'Do not stop', 'alert'); break;
       case 'stomp': {
@@ -142,11 +145,11 @@ function boot() {
         const n = clamp(1 - e.gap / 45); if (n > 0) { audio.thud(n * 0.9, 75); shake(n * n * 0.45); }
         break;
       }
-      case 'yetiAir': say('Yeti Dodge!', 900, 'Right over his head', 'big'); break;
-      case 'chomp': audio.roar(0.8); shake(0.8); slowFor = 0.3; score.drop(); note('Caught', 'He is hungry', 'bad'); break;
+      case 'yetiAir': say('Yeti Dodge!', 900, 'Right over his head', 'big', 0.5, 'dodge'); break;
+      case 'chomp': audio.roar(0.8); shake(0.8); slowFor = 0.3; score.drop(); prog.drop(); note('Caught', 'He is hungry', 'bad'); break;
       case 'bite': audio.bite(); shake(0.5); spray.burst(e.pos, [0, 2, 0], 14, 2); break;
       case 'spit': audio.burp(); break;
-      case 'escaped': if (rider.state !== 'wipe' && rider.state !== 'caught') say('Yeti Dodge!', e.close < 7 ? 750 : 450, `${hud.unit.near(e.close)} away`, 'big'); break;
+      case 'escaped': if (rider.state !== 'wipe' && rider.state !== 'caught') say('Yeti Dodge!', e.close < 7 ? 750 : 450, `${hud.unit.near(e.close)} away`, 'big', 0.5, 'dodge'); break;
       case 'howl': audio.howl(e.side); note('Wolf pack', 'A howl from the treeline', 'soft'); break;
       case 'wolves': break;
       case 'paw': {
@@ -156,16 +159,16 @@ function boot() {
         break;
       }
       case 'wolfHit': audio.yelp(); break;
-      case 'packClear': say('Wolf Pack Clear!', e.over ? 850 : 550, e.over ? 'Right over the pack' : `${hud.unit.near(e.close)} away`, 'big'); break;
+      case 'packClear': say('Wolf Pack Clear!', e.over ? 850 : 550, e.over ? 'Right over the pack' : `${hud.unit.near(e.close)} away`, 'big', 0.5, 'dodge'); break;
       case 'avalanche': audio.crack(); setTimeout(() => audio.alarm(), 500); shake(0.9); lookFor = 1.7; rider.safe = Math.max(rider.safe, 1.3); note('Avalanche', 'Tuck and run', 'alert'); break;
-      case 'avalancheOver': say('Airborne over the avalanche', 800, '', 'big'); break;
+      case 'avalancheOver': say('Airborne over the avalanche', 800, '', 'big', 0.5, 'dodge'); break;
       case 'buried': frost = 1.4; audio.puff(2, 300, 2.2); break;
-      case 'outrun': say('Avalanche outrun', 1500, '', 'big', 1); break;
+      case 'outrun': say('Avalanche outrun', 1500, '', 'big', 1, 'dodge'); break;
     }
   }
 
   function reset(d = startAt) {
-    score.save(); score.reset(); prog.save();
+    score.save(); score.reset(); prog.drop(); prog.save();
     const only = hazards.only;
     zen.clear(); skiers.clear(); veil(false);
     rider.reset(d); hazards.clear(); hazards.only = only; if (only) hazards.next[only] = 2.5;
@@ -410,11 +413,12 @@ function boot() {
     if (wear) suit();
     skiers.step(dt, zen.phase === 'lift' && zen.t > 1, rider);
     rider.animate(dt, inp || idle);
-    if (rider.state === 'wipe') score.combo = 1;
+    if (rider.state === 'wipe') { score.combo = 1; prog.drop(); }
     if (zen.active) lastD = rider.d; // the ride up earns nothing, and the way back down counts again
     if (rider.d > lastD && earning() && ['ride', 'air', 'grind'].includes(rider.state)) prog.ride(Math.min(rider.d - lastD, 3), rider.state === 'ride' ? Math.min(Math.abs(rider.edge), 1) : 0);
     score.distance(rider.d - lastD); lastD = Math.max(lastD, rider.d);
-    score.step(dt, zen.active || rider.state === 'air' || rider.state === 'grind');
+    const hold = zen.active || rider.state === 'air' || rider.state === 'grind';
+    score.step(dt, hold); prog.step(dt, hold);
     if ((saveIn -= dt) < 0) { saveIn = 5; if (!title) score.save(); if (prog.dirty) prog.save(); }
 
     const a = hazards.avalanche;
@@ -530,6 +534,8 @@ function boot() {
     /** Progress and the till. Kinds as in shop. buy, sell and craftCustom return { ok, ... } with a reason when ok is false. */
     prog: {
       get level() { return prog.level; }, get xp() { return prog.xp; }, get points() { return prog.points; }, get rank() { return prog.rank; }, get next() { return prog.at.next; },
+      /** The Pts and XP multiplier in force and the seconds left on it, and what the equipped skis or board add ({ speed, carve, pop, powder }, 0.08 is +8%). */
+      get combo() { return prog.combo; }, get comboLeft() { return Math.max(0, prog.left); }, get perks() { const kind = look.craft === 'ski' ? 'ski' : 'board'; return { ...perksOf(kind, look[kind]) }; },
       get owned() { return prog.owned; }, get customs() { return prog.customs.map((c) => ({ ...c })); }, get trying() { return shop.trying && { ...shop.trying }; }, get view() { return { ...shop.view() }; },
       SHELF, PATTERNS: PATTERNS.map(([id]) => id),
       offer: (kind, id) => { const { custom, ...o } = prog.offer(kind, id === 'default' ? null : id); return { ...o, custom: !!custom }; },

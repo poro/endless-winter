@@ -13,17 +13,17 @@ export class Hud {
     this.cache = {}; this.visible = true; this.unit = LONG.metric;
     // Level, XP bar and points: the same strip on the title screen, on the run and in the shop.
     this.purses = [...document.querySelectorAll('.purse')].map((el) => {
-      const [lv, rank, track, bar, pts] = ['b', 'span', 'div', 'i', 'b'].map((t) => document.createElement(t));
-      lv.className = 'lv'; rank.className = 'rank'; track.className = 'track'; pts.className = 'pts'; track.append(bar); el.append(lv, rank, track, pts);
-      return { el, lv, rank, bar, pts };
+      const [lv, rank, track, bar, pts, mult] = ['b', 'span', 'div', 'i', 'b', 'b'].map((t) => document.createElement(t));
+      lv.className = 'lv'; rank.className = 'rank'; track.className = 'track'; pts.className = 'pts'; mult.className = 'mult'; track.append(bar); el.append(lv, rank, track, pts, mult);
+      return { el, lv, rank, bar, pts, mult };
     });
   }
   progress(p) {
-    const now = [`Lv ${p.level}`, p.rank, p.part.toFixed(3), `${fmt(p.points)} Pts`].join('|');
+    const now = [`Lv ${p.level}`, p.rank, p.part.toFixed(3), `${fmt(p.points)} Pts`, p.combo].join('|');
     if (this.cache.progress === now) return;
     this.cache.progress = now;
     for (const e of this.purses) {
-      e.lv.textContent = `Lv ${p.level}`; e.rank.textContent = p.rank; e.pts.textContent = `${fmt(p.points)} Pts`;
+      e.lv.textContent = `Lv ${p.level}`; e.rank.textContent = p.rank; e.pts.textContent = `${fmt(p.points)} Pts`; e.mult.textContent = p.combo > 1 ? `×${p.combo}` : ''; e.el.classList.toggle('chain', p.combo > 1);
       e.bar.style.transform = `scaleX(${p.part.toFixed(3)})`; e.el.title = `${fmt(p.xp)} XP. ${fmt(Math.max(0, p.at.next - p.xp))} to level ${p.level + 1}`;
     }
   }
@@ -104,11 +104,13 @@ export class Hud {
     this.style('gapbar', 'transform', `scaleX(${Math.max(0, Math.min(1, 1 - gap / 110)).toFixed(2)})`);
     this.flag('danger', 'close', gap < 30);
   }
-  callout(title, detail = '', tone = '') {
+  /** reward: a second line for shop points. */
+  callout(title, detail = '', tone = '', reward = '') {
     const box = $('callouts'), el = document.createElement('div'), a = document.createElement('b'), b = document.createElement('span');
     el.className = 'callout ' + tone;
     a.textContent = title; b.textContent = detail;
     el.append(a, b);
+    if (reward) { const c = document.createElement('em'); c.textContent = reward; el.classList.add('paid'); el.append(c); }
     box.append(el);
     while (box.children.length > 4) box.firstChild.remove();
     setTimeout(() => el.remove(), tone === 'level' ? 3400 : tone === 'bad' || tone === 'alert' ? 2600 : 1900);

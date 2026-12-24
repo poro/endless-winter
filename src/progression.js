@@ -19,15 +19,18 @@ const LISTS = { ski: SKIS, board: BOARDS, outfit: OUTFITS, head: HEADGEAR };
 /** { cost, level } of a catalog item, or null for starter gear and customs. */
 export const shelf = (kind, id) => { const s = Object.hasOwn(SHELF, kind) && Object.hasOwn(SHELF[kind], id) ? SHELF[kind][id] : null; return s && { cost: s[0], level: s[1] }; };
 export const tradeIn = (paid) => Math.round(paid * TRADE);
-/** XP from level n to n + 1: 300, 510, 780, 1110, 1500 ... without end. */
-export const need = (n) => 300 + 180 * (n - 1) + 30 * (n - 1) ** 2;
+/** XP from level n to n + 1: 120, 140, 220, 360, 560 ... without end. Level 2 is at 120 XP in all, level 3 at 260.
+ *  Every level costs less than it did before (300, 510, 780 ...), so an old save can only move up. */
+export const need = (n) => 120 - 10 * (n - 1) + 30 * (n - 1) ** 2;
+/** Points and XP multiplier for the 1st, 2nd, 3rd ... link of a chain of tricks and dodges, and the seconds you have to add the next one. */
+export const CHAIN = [1, 1.25, 1.5, 2, 2.5, 3], CHAIN_HOLD = 12;
 
 const whole = (v, or, hi = MOST) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(clamp(v, 0, hi)) : or);
 
 export class Progress {
   /** look: what is worn now. on: changed(), levelUp(level, rank), earned(points). */
   constructor(look, on = {}) {
-    this.on = on; this.at = { level: 1, from: 0, next: need(1) }; this.spare = { pts: 0, xp: 0 };
+    this.on = on; this.at = { level: 1, from: 0, next: need(1) }; this.spare = { pts: 0, xp: 0 }; this.chain = 0; this.left = 0;
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch { /* private mode, or not ours */ }
     const known = s && typeof s === 'object';
@@ -78,14 +81,26 @@ export class Progress {
   /** Metres down the hill. carve: 0 flat, 1 on edge. Fractions add up quietly. */
   ride(m, carve) {
     const s = this.spare;
-    s.xp += m * (0.05 + 0.07 * carve); s.pts += m * (0.035 + 0.05 * carve);
+    s.xp += m * (0.15 + 0.21 * carve); s.pts += m * (0.105 + 0.15 * carve);
     const xp = Math.floor(s.xp), pts = Math.floor(s.pts);
     if (!xp && !pts) return;
     s.xp -= xp; s.pts -= pts;
     this.grant(pts, xp);
   }
-  /** score: what the trick was worth in the run, combo and repeats included. */
-  trick(score) { this.bonus(clamp(Math.round(score / 40), 1, 75), clamp(Math.round(score / 25), 1, 120)); }
+  /** score: what the trick was worth in the run, combo and repeats included. link: it adds to the chain. Returns what was paid.
+   *  The caps come before the multiplier: 120 Pts and 200 XP, so 360 and 600 at x3. */
+  trick(score, link = true) {
+    if (link) { this.chain++; this.left = CHAIN_HOLD; }
+    const mult = this.combo, points = Math.round(clamp(score / 15, 1, 120) * mult), xp = Math.round(clamp(score / 9, 1, 200) * mult);
+    this.grant(points, xp);
+    return { points, xp, mult };
+  }
+  /** The multiplier in force: what the last link was paid at. It never touches riding, lap or summit points. */
+  get combo() { return CHAIN[clamp(this.chain - 1, 0, CHAIN.length - 1)]; }
+  /** hold: in the air, on a rail or on a lift the clock waits. */
+  step(dt, hold) { if (this.chain && !hold && (this.left -= dt) <= 0) this.drop(); }
+  /** Crashed, caught or too slow: back to x1. */
+  drop() { if (!this.chain) return; this.chain = this.left = 0; this.on.changed?.(); }
   bonus(points, xp) { this.on.earned?.(points); this.grant(points, xp); }
 
   // --- Gear ---
