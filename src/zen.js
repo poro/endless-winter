@@ -85,7 +85,7 @@ export class Zen {
   startRest() {
     const r = this.rider;
     if (this.active || r.state !== 'ride') return this.phase === 'rest';
-    this.line = null;
+    this.line = null; this.seat = null; // the empty chair from a just-finished lift ride goes with its line
     this.hazards.calm();
     this.hold();
     this.settle(false);
@@ -251,6 +251,7 @@ export class Zen {
   // --- The chair ---
   /** Put the seat under the rope at this.u, `low` of the way down to the snow. */
   place() {
+    if (!this.line || !this.seat) { this.seat = null; return; }
     const s = this.seat, w = this.world, rope = ropeAt(w, this.line, this.u), up = ropeAt(w, this.line, this.u - 0.2), dn = ropeAt(w, this.line, this.u + 0.2);
     const drop = Math.max(rope[1] - w.ground(rope[0], -rope[2]) - STAND - SEAT, 0) * this.low;
     const A = norm([up[0] - dn[0], 0, up[2] - dn[2]]), R = cross(A, UP), a = s.a + 0.022 * Math.sin(this.chairs.phase * 14), b = 0.02 * Math.sin(this.chairs.phase * 9 + 1);
@@ -259,6 +260,7 @@ export class Zen {
     s.pos = mad(s.top, s.U, -SEAT); s.matrix = frameMatrix(cross(s.F, s.U), s.U, s.F);
   }
   hang(dt) {
+    if (!this.line) { this.seat = null; return; }
     // A damped pendulum, nudged by towers and by people getting on and off.
     this.swingV += (-this.seat.a * 5.5 - this.swingV * 0.55) * dt; this.seat.a += this.swingV * dt;
     if (this.phase !== 'boarding' && this.phase !== 'lift') {
