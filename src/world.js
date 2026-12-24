@@ -335,6 +335,11 @@ export class World {
     if (this.zk !== k) { this.zk = k; this.zr = this.row(d); }
     return this.zr;
   }
+  /** Whether nothing solid stands in the way of someone at (x, d) who follows the run for `ahead` metres. */
+  open(x, d, ahead = 20) {
+    const run = (this.center(d + ahead) - this.center(d)) / ahead;
+    return !this.around(d, 12, ahead).some((p) => p.d > d - 2 - (p.box || 0) && p.d < d + ahead + (p.box || 0) && Math.abs(p.x - x - run * (p.d - d)) < p.r + 1.6);
+  }
   /** Props whose segment is within reach of d. */
   around(d, back = 4, ahead = 4) {
     const out = [];

@@ -35,7 +35,6 @@ button:focus-visible { outline: 2px solid var(--warm); outline-offset: 3px; }
 .purse .pts { font-weight: 700; } .purse .rank { font-weight: 650; }
 .purse .track, .right .purse .track { flex: 1 1 60px; width: auto; min-width: 40px; max-width: 120px; height: 5px; margin: 0; border-radius: 3px; }
 .purse .track i, .right .purse .track i { background: var(--warm); transform-origin: left; transition: transform .4s; }
-#hud .purse .mult:not(:empty) { padding: 0 7px; border-radius: 99px; background: var(--hot); color: #200c02; font-size: 13px; font-weight: 800; text-shadow: none; } .purse .mult:empty, #shop .mult, #intro .mult { display: none; }
 #hud .purse { justify-content: flex-end; margin-top: 10px; } #hud .rank { display: none; } #hud .purse .track { flex: 0 0 56px; }
 #gains { position: absolute; right: 0; top: 100%; height: 0; }
 .gain { display: block; padding-top: 3px; white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--warm); animation: gain 1.5s ease-out both; }
@@ -65,6 +64,18 @@ button:focus-visible { outline: 2px solid var(--warm); outline-offset: 3px; }
 #danger .track { margin-top: 7px; }
 #danger.close .track i { background: #fff; }
 
+/* The Pts and XP multiplier. The ring is the time left to add to it. */
+#chain { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); --dial: 74px; --left: 100%; --heat: #ffc24a; width: var(--dial); margin-left: calc(var(--dial) / -2); text-align: center; opacity: 0; transform: scale(.6); transition: opacity .25s, transform .25s; }
+#chain.on { opacity: 1; transform: none; }
+#danger.on ~ #chain { transform: translateX(calc(min(150px, 22vw) + var(--dial) / 2 + 14px)); }
+#chain-dial { position: relative; display: grid; place-items: center; height: var(--dial); border-radius: 50%; background: conic-gradient(var(--heat) var(--left), rgb(255 255 255 / .22) 0); }
+#chain-dial::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: rgb(var(--ink) / .88); }
+#chain b { position: relative; font-size: 26px; font-weight: 800; letter-spacing: -.04em; line-height: 1; color: var(--heat); font-variant-numeric: tabular-nums; text-shadow: none; }
+#chain small { font-size: 13px; font-weight: 750; }
+#chain[data-tier="1.5"] { --heat: #ffa53a; } #chain[data-tier="2"] { --heat: #ff8a35; } #chain[data-tier="2.5"] { --heat: #ff7048; } #chain[data-tier="3"] { --heat: #ff5f6d; }
+#chain.low #chain-dial { animation: low .5s ease-in-out infinite alternate; }
+@keyframes low { to { opacity: .55; } }
+
 #callouts { position: absolute; top: 15vh; left: 0; right: 0; display: grid; justify-items: center; gap: 3px; }
 .callout { display: flex; align-items: baseline; gap: 12px; animation: pop 1.9s cubic-bezier(.2, .9, .3, 1) both; }
 .callout b { font-size: clamp(19px, 2.4vw, 27px); font-weight: 650; letter-spacing: -.01em; }
@@ -78,6 +89,7 @@ button:focus-visible { outline: 2px solid var(--warm); outline-offset: 3px; }
 .callout.alert b { font-size: clamp(28px, 4.2vw, 50px); font-weight: 750; letter-spacing: -.025em; color: #ff9a5c; }
 .callout.level { flex-direction: column; align-items: center; gap: 2px; animation-duration: 3.4s; }
 .callout.level b { font-size: clamp(34px, 5vw, 64px); font-weight: 800; letter-spacing: -.03em; line-height: 1.05; background: linear-gradient(100deg, #ffc24a 35%, #fff6dc 50%, #ffc24a 65%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 8px rgb(var(--ink) / .75)); animation: shine 1.5s .25s ease-in-out both; }
+.callout.first { flex-direction: column; align-items: center; gap: 0; animation-duration: 3.4s; } .callout.first b { font-size: clamp(24px, 4vw, 48px); font-weight: 800; letter-spacing: -.025em; color: #ffc24a; } .callout.first span { font-size: 19px; font-weight: 750; }
 .callout.level span { font-size: 18px; font-weight: 700; }
 @keyframes shine { to { background-position: 0 0; } }
 @keyframes pop {
@@ -159,6 +171,13 @@ dt { font-weight: 700; color: var(--warm); }
 #tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; }
 .playing #tags { opacity: 1; } .cinematic #tags { opacity: 0; }
 .tag { position: absolute; left: 0; top: 0; padding: 2px 9px 3px; border-radius: 99px; font-size: 13px; font-weight: 650; white-space: nowrap; background: rgb(var(--ink) / .58); box-shadow: inset 0 -2px 0 var(--jacket); will-change: transform; }
+#pips { position: fixed; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.playing #pips { opacity: 1; } .cinematic #pips, .zen #pips { opacity: 0; }
+.pip { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; font-size: 13px; line-height: 1.3; white-space: nowrap; background: rgb(var(--ink) / .58); box-shadow: inset 0 0 0 1.5px var(--jacket); font-variant-numeric: tabular-nums; will-change: transform; }
+.pip i { font-style: normal; font-size: 11px; line-height: 1; color: var(--warm); } .pip b { font-weight: 700; } .pip span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
+#catchup { position: fixed; z-index: 1; left: var(--pad); bottom: max(18px, env(safe-area-inset-bottom)); display: none; padding: 11px 18px; border-radius: 99px; background: var(--hot); color: #200c02; font-size: 14px; line-height: 1.2; font-variant-numeric: tabular-nums; } #catchup b { font-weight: 750; }
+#catchup:hover { background: #ff9354; }
+.mp-on.playing:not(.cinematic, .zen, .paused) #catchup.on { display: block; }
 #riders { position: fixed; z-index: 1; right: var(--pad); top: calc(max(18px, env(safe-area-inset-top)) + 146px); display: none; padding: 7px 13px 8px; border-radius: 12px; background: rgb(var(--ink) / .42); text-align: left; font-size: 13px; line-height: 1.45; transition: opacity .6s; }
 .mp-on.playing:not(.cinematic) #riders { display: block; }
 .zen #riders { opacity: .55; }
@@ -198,7 +217,7 @@ dt { font-weight: 700; color: var(--warm); }
 #mp-colors button[aria-pressed="true"] { box-shadow: 0 0 0 3px #16314f, 0 0 0 6px #fff; }
 
 /* The Ski & Bow Rack. The panel sits on the right, or along the bottom of a tall phone. */
-.shopping #intro, .shopping #hud, .shopping #tools, .shopping #pads, .shopping #tags, .shopping #paused, .shopping #riders, .shopping #veil, .shopping #zenbar { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+.shopping #intro, .shopping #hud, .shopping #tools, .shopping #pads, .shopping #tags, .shopping #paused, .shopping #riders, .shopping #pips, .shopping #catchup, .shopping #veil, .shopping #zenbar { opacity: 0 !important; visibility: hidden; pointer-events: none; }
 #shopfade { position: fixed; inset: 0; z-index: 5; background: radial-gradient(circle at 50% 55%, #5a2c10, #190b04 75%); opacity: 0; pointer-events: none; transition: opacity .4s ease-in-out; }
 #shopfade.on { opacity: 1; }
 #shop { position: fixed; inset: 0; z-index: 4; visibility: hidden; --side: clamp(350px, 34vw, 430px); --cocoa: 36 19 10; }
@@ -279,6 +298,7 @@ dt { font-weight: 700; color: var(--warm); }
   #live { bottom: 130px; } #balance { bottom: 182px; }
   /* The corner beside the pads is the one place thumbs and the run both leave free. */
   #riders { right: auto; left: max(14px, env(safe-area-inset-left)); top: auto; bottom: max(120px, calc(env(safe-area-inset-bottom) + 106px)); }
+  #catchup { left: max(14px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 100px; min-height: 74px; padding: 8px; border-radius: 16px; font-size: 13px; } #catchup b { display: block; }
 }
 @media (max-width: 640px) {
   #zenbar { width: calc(100vw - 28px); border-radius: 20px; justify-content: space-between; font-size: 14px; padding-left: 16px; }
@@ -287,7 +307,7 @@ dt { font-weight: 700; color: var(--warm); }
   .pick button { grid-template-columns: 1fr; padding: 10px 14px; } .pick svg { grid-row: auto; width: 46px; }
   #danger { top: auto; bottom: 200px; width: 240px; }
   .stat .num { font-size: 32px; }
-  #hud .chain .track { display: none; } /* the multiplier takes the place of the bar, clear of the run name */
+  #chain { top: max(12px, env(safe-area-inset-top)); --dial: 48px; } #chain small { display: none; } #chain b { font-size: 17px; }
   .picks .pick { align-self: stretch; } .picks .pick button { flex: 1; }
   #resort svg { width: 104px; }
 }
@@ -318,6 +338,18 @@ dt { font-weight: 700; color: var(--warm); }
   .cards button { flex: none; width: 146px; min-height: 124px; } .cards span { display: none; }
   .designing #shop-items { height: 32vh; overflow-y: auto; margin: 0 -14px; padding: 0 14px; }
   #bubble, #bubble-room { left: 14px; right: 14px; width: auto; } #bubble { font-size: 16px; }
+}
+@media (max-aspect-ratio: 4/5) and (max-width: 640px) {
+  /* The whole design form at a glance: craft, graphic, three rows of colours, then the name. */
+  .pip span { max-width: 6em; }
+  .designing #shop-items { height: min(42vh, 354px); }
+  .designing #deal p { display: none; } #shop .designing footer button { min-height: 46px; }
+  #design { gap: 6px; padding: 0; } #design .field { gap: 2px; } #design button { min-height: 40px; }
+  #design .field:first-child { grid-template-columns: 1fr auto; align-items: center; gap: 8px; } #design .field:first-child .perks { flex-direction: column; }
+  #design .field:nth-child(2) { order: 9; } #design .field:nth-child(2) h4 { display: none; } #design #design-name { min-height: 42px; }
+  #design .patterns { gap: 5px; } #design .patterns button { gap: 1px; padding: 3px 4px 4px; min-height: 44px; } #design .patterns canvas { width: 76px; justify-self: center; }
+  #design .field:nth-child(n + 4) { grid-template-columns: 44px 1fr; align-items: center; } #design .field:nth-child(n + 4) h4 span { display: none; }
+  #design .swatches { grid-template-columns: repeat(10, 1fr); } #design .swatches button { width: auto; padding: 0; display: grid; place-items: center; } #design .swatches i { width: 27px; height: 27px; }
 }
 @media (max-height: 480px) and (min-aspect-ratio: 4/5) {
   #shop { --side: clamp(300px, 44vw, 380px); }

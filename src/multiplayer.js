@@ -21,7 +21,7 @@ export function cleanRoom(s) {
 const relayUrl = (s) => { try { const u = new URL(s); return /^wss?:$/.test(u.protocol) ? u.href.replace(/[?#].*$/, '').replace(/\/+$/, '') : RELAY; } catch { return RELAY; } };
 
 export class Multiplayer {
-  /** game: { params, place(), seed, sample(), look(color or null), dye(), tint(), kit(), level(), frozen(bool), max } */
+  /** game: { params, place(), seed, sample(), look(color or null), dye(), tint(), kit(), level(), frozen(bool), joined(), max } */
   constructor(game) {
     this.game = game;
     this.url = relayUrl(game.params.get('mp') || RELAY);
@@ -59,7 +59,7 @@ export class Multiplayer {
     this.connect(); this.show();
   }
   disable() {
-    this.on = false;
+    this.on = false; this.greeted = null;
     this.hangUp();
     this.game.look(null);
     this.address(null); this.show();
@@ -68,7 +68,7 @@ export class Multiplayer {
   join(code) {
     const c = cleanRoom(code);
     this.code = c && !this.isPublic(c) ? c : null;
-    this.spill = 0; this.tries = 0;
+    this.spill = 0; this.tries = 0; this.greeted = null;
     this.address(this.code);
     if (!this.on) return this.enable();
     this.hangUp(); this.connect(); this.show();
@@ -113,6 +113,7 @@ export class Multiplayer {
       this.id = String(m.id); this.connected = true; this.tries = 0; this.sentAt = 0;
       this.ghosts.clear();
       for (const p of Array.isArray(m.peers) ? m.peers : []) if (typeof p?.id === 'string' && p.id !== this.id) { const g = this.ghosts.get(p.id); if (p.state) g.push(p, now); }
+      if (this.greeted !== this.room) { this.greeted = this.room; this.game.joined(); } // not after a dropped connection
       this.show();
     } else if (m.t === 'state' && other) this.ghosts.get(m.id).push(m, now);
     else if (m.t === 'join' && other) { this.ghosts.get(m.id); this.sentAt = 0; } else if (m.t === 'leave' && other) this.ghosts.drop(m.id);

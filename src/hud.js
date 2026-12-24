@@ -13,19 +13,42 @@ export class Hud {
     this.cache = {}; this.visible = true; this.unit = LONG.metric;
     // Level, XP bar and points: the same strip on the title screen, on the run and in the shop.
     this.purses = [...document.querySelectorAll('.purse')].map((el) => {
-      const [lv, rank, track, bar, pts, mult] = ['b', 'span', 'div', 'i', 'b', 'b'].map((t) => document.createElement(t));
-      lv.className = 'lv'; rank.className = 'rank'; track.className = 'track'; pts.className = 'pts'; mult.className = 'mult'; track.append(bar); el.append(lv, rank, track, pts, mult);
-      return { el, lv, rank, bar, pts, mult };
+      const [lv, rank, track, bar, pts] = ['b', 'span', 'div', 'i', 'b'].map((t) => document.createElement(t));
+      lv.className = 'lv'; rank.className = 'rank'; track.className = 'track'; pts.className = 'pts'; track.append(bar); el.append(lv, rank, track, pts);
+      return { el, lv, rank, bar, pts };
     });
   }
   progress(p) {
-    const now = [`Lv ${p.level}`, p.rank, p.part.toFixed(3), `${fmt(p.points)} Pts`, p.combo].join('|');
+    const now = [`Lv ${p.level}`, p.rank, p.part.toFixed(3), `${fmt(p.points)} Pts`].join('|');
     if (this.cache.progress === now) return;
     this.cache.progress = now;
     for (const e of this.purses) {
-      e.lv.textContent = `Lv ${p.level}`; e.rank.textContent = p.rank; e.pts.textContent = `${fmt(p.points)} Pts`; e.mult.textContent = p.combo > 1 ? `×${p.combo}` : ''; e.el.classList.toggle('chain', p.combo > 1);
+      e.lv.textContent = `Lv ${p.level}`; e.rank.textContent = p.rank; e.pts.textContent = `${fmt(p.points)} Pts`;
       e.bar.style.transform = `scaleX(${p.part.toFixed(3)})`; e.el.title = `${fmt(p.xp)} XP. ${fmt(Math.max(0, p.at.next - p.xp))} to level ${p.level + 1}`;
     }
+  }
+  /** The Pts and XP multiplier: a dial that empties over the time left (0 to 1) and jumps with every link. */
+  chain(mult, left, links) {
+    const on = mult > 1, more = links > (this.links || 0);
+    this.links = links;
+    this.flag('chain', 'on', on);
+    if (!on) return;
+    const q = Math.round(left * 100);
+    this.set('chain-x', `×${mult}`);
+    if (this.cache.dial !== q) { this.cache.dial = q; $('chain').style.setProperty('--left', q + '%'); }
+    if (this.cache.tier !== mult) { this.cache.tier = mult; $('chain').dataset.tier = mult; }
+    this.flag('chain', 'low', left < 0.25);
+    if (more && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('chain-dial').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.55) rotate(-7deg)', offset: 0.25 }, { transform: 'scale(.93)', offset: 0.6 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' });
+  }
+  /** Metres to the pack for the Catch up button, or null to put it away. */
+  regroup(gap) { this.flag('catchup', 'on', gap !== null); if (gap !== null) this.set('catchup-gap', this.unit.dist(gap)); }
+  /** Where the HUD is right now, as rectangles for things that must stay clear of it. Measured twice a second. */
+  busy(now) {
+    if (now - (this.busyAt ?? -1e9) > 500) {
+      this.busyAt = now;
+      this.rects = [...document.querySelectorAll('.stat, #danger.on, .callout, #live.on, #balance.on, #chain.on, #riders, #catchup.on, #tools button, #pads button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+    }
+    return this.rects;
   }
   /** "+N Pts" beside the balance. Earnings close together share one. */
   earned(n) {
@@ -113,6 +136,6 @@ export class Hud {
     if (reward) { const c = document.createElement('em'); c.textContent = reward; el.classList.add('paid'); el.append(c); }
     box.append(el);
     while (box.children.length > 4) box.firstChild.remove();
-    setTimeout(() => el.remove(), tone === 'level' ? 3400 : tone === 'bad' || tone === 'alert' ? 2600 : 1900);
+    setTimeout(() => el.remove(), tone === 'level' || tone === 'first' ? 3400 : tone === 'bad' || tone === 'alert' ? 2600 : 1900);
   }
 }

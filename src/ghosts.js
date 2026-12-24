@@ -6,9 +6,12 @@ import { ropeAt } from './lifts.js';
 import { Builder } from './models.js';
 import { SEG } from './world.js';
 import { cleanLook, linear } from './gear.js';
-import { add, mul, mad, cross, lerp3, len, mix, clamp, ss, ease, quat, slerp, unquat, fromEuler } from './math.js';
+import { add, sub, mul, mad, dot, cross, lerp3, len, mix, clamp, ss, ease, quat, slerp, unquat, fromEuler } from './math.js';
 
 const DELAY = 120, AHEAD = 0.35, REACH = 420; // ms behind live, seconds of guessing when packets are late, metres drawn
+const TAGS = 150, PIPS = 4, PAD = 12; // metres at which a name tag gives way to a pip, pips at once, pixels to the edge of the screen
+/** Far riders are drawn larger than life, so that they stay people and not specks: 1 up to 25 m, 1.9 from 130 m. */
+const loom = (g) => 1 + 0.9 * ss(25, 130, g.dist) * (1 - g.r.seatK);
 const num = (v, lo, hi, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : or);
 const STATES = ['ride', 'air', 'grind', 'bail', 'lift', 'rest', 'lobby'];
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16);
@@ -95,15 +98,15 @@ export class Ghost {
     r.rag ??= new Ragdoll(world, pose(r, 0), this.pos, this.vel, r.mode, clamp(r.speed / 14, 0.5, 2));
     r.rag.hits.length = 0;
     for (let i = 0; i < 2; i++) r.rag.step(clamp(dt / 2, 1 / 240, 1 / 60));
-    r.state = 'wipe'; r.pos = r.rag.center(); r.white = Math.min(0.75, r.white + dt * 0.4);
+    r.state = 'wipe'; r.pos = r.rag.center(); r.white = Math.min(0.5, r.white + dt * 0.5);
   }
 }
 
 /** Everyone else in the room, drawn. */
 export class Ghosts {
-  constructor(max) { this.max = max; this.all = new Map(); this.tags = new Map(); this.box = document.getElementById('tags'); this.free = Array.from({ length: max }, (_, i) => i); }
+  constructor(max) { this.max = max; this.all = new Map(); this.tags = new Map(); this.pips = new Map(); this.box = document.getElementById('tags'); this.rim = document.getElementById('pips'); this.free = Array.from({ length: max }, (_, i) => i); }
   get(id) { let g = this.all.get(id); if (!g) this.all.set(id, (g = new Ghost(id))); return g; }
-  drop(id) { const g = this.all.get(id); if (g) this.release(g); this.all.delete(id); this.tags.get(id)?.el.remove(); this.tags.delete(id); }
+  drop(id) { const g = this.all.get(id); if (g) this.release(g); this.all.delete(id); this.tags.get(id)?.el.remove(); this.tags.delete(id); this.unpip(id); }
   clear() { for (const id of [...this.all.keys()]) this.drop(id); }
   release(g) { if (g.body) { this.free.push(g.body.slot); g.body = null; } }
 
@@ -142,7 +145,7 @@ export class Ghosts {
     return mine;
   }
   bodies(time) {
-    return (this.near || []).map((g) => ({ key: 'ghost' + g.body.slot, still: g.body.refresh(g.r, time + g.body.slot * 3, g.dist), builder: g.body.b, origin: g.pos, show: true, white: g.r.white, r: g.r, joints: g.body.joints, id: g.id }));
+    return (this.near || []).map((g) => ({ key: 'ghost' + g.body.slot, still: g.body.refresh(g.r, time + g.body.slot * 3, g.dist), builder: g.body.b, origin: g.pos, scale: loom(g), show: true, white: g.r.white, r: g.r, joints: g.body.joints, id: g.id }));
   }
   /** Chairs under the riders who are sitting, and lines up to the rope for chairs that are still being winched. */
   seats(world, bodies) {
@@ -162,17 +165,63 @@ export class Ghosts {
   label(renderer) {
     const w = innerWidth, h = innerHeight, shown = new Set();
     for (const g of this.near || []) {
-      const at = renderer.project(add(g.pos, [0, g.r.seatK > 0.5 ? 1.25 : 2.35, 0]));
-      if (!at || at.x < -0.05 || at.x > 1.05 || at.y < 0 || at.y > 1 || at.dist > 260) continue;
+      const at = renderer.project(add(g.pos, [0, g.r.seatK > 0.5 ? 1.25 : 2.35 * loom(g), 0]));
+      if (!at || at.x < -0.05 || at.x > 1.05 || at.y < 0 || at.y > 1 || at.dist > TAGS + 10) continue;
       shown.add(g.id);
       let t = this.tags.get(g.id);
       if (!t) { const el = document.createElement('div'); el.className = 'tag'; this.box.append(el); this.tags.set(g.id, (t = { el })); }
-      const text = (g.lv ? `Lv ${g.lv} · ` : '') + g.name, k = clamp(1.15 - at.dist / 120, 0.72, 1);
-      if (t.text !== text) t.el.textContent = t.text = text;
+      const text = (g.lv ? `Lv ${g.lv} · ` : '') + g.name, k = clamp(1.12 - at.dist / 400, 0.92, 1.06);
+      if (t.text !== text) { t.el.textContent = t.text = text; t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; }
+      t.box = { left: at.x * w - (t.w * k) / 2, right: at.x * w + (t.w * k) / 2, top: at.y * h - t.h * k, bottom: at.y * h }; // for the pips
       if (t.color !== g.color) t.el.style.setProperty('--jacket', (t.color = g.color));
       t.el.style.transform = `translate(${(at.x * w).toFixed(1)}px, ${(at.y * h).toFixed(1)}px) translate(-50%, -100%) scale(${k.toFixed(2)})`;
-      t.el.style.opacity = (ss(260, 190, at.dist) * ss(1.2, 3, at.dist)).toFixed(2);
+      t.el.style.opacity = (ss(TAGS + 10, TAGS - 5, at.dist) * ss(1.2, 3, at.dist)).toFixed(2);
     }
-    for (const [id, t] of this.tags) if (!shown.has(id) && t.el.style.opacity !== '0') t.el.style.opacity = '0';
+    for (const [id, t] of this.tags) if (!shown.has(id) && t.el.style.opacity !== '0') { t.el.style.opacity = '0'; t.box = null; }
+  }
+
+  unpip(id) { this.pips.get(id)?.el.remove(); this.pips.delete(id); }
+  /** Pips for the nearest riders you cannot see: an arrow towards them on the edge of the screen (down is behind you), or up beside them when they are far ahead in view.
+   *  busy: rectangles in pixels to stay out of. */
+  point(renderer, dt, unit, busy) {
+    const v = renderer.view, w = innerWidth, h = innerHeight, taken = [...busy, ...[...this.tags.values()].map((t) => t.box).filter(Boolean)], shown = new Set();
+    const list = [...this.all.values()].filter((g) => g.pos && g.dist < 1e9 && g.live !== 'lobby').sort((a, b) => a.dist - b.dist);
+    for (const g of v ? list : []) {
+      if (shown.size >= PIPS) break;
+      const q = sub(add(g.pos, [0, 1.2, 0]), v.eye), z = dot(q, v.fwd), ahead = z > 0.3;
+      let x = dot(q, v.right) / (v.tan * v.aspect) / Math.max(Math.abs(z), 0.3), y = ahead ? dot(q, v.up) / v.tan / z : -1.2; // behind the lens is down
+      const seen = ahead && Math.abs(x) < 0.94 && Math.abs(y) < 0.92;
+      if (seen && g.dist < TAGS && g.body) continue; // the name tag does it
+      if (!seen) { const m = Math.max(Math.abs(x), Math.abs(y)); x /= m; y /= m; }
+      const turn = seen ? 0 : Math.atan2(x * w, y * h) * 57.2958;
+      let p = this.pips.get(g.id);
+      if (!p) {
+        const el = document.createElement('div'); el.className = 'pip'; el.append(...['i', 'b', 'span'].map((t) => document.createElement(t))); el.firstChild.textContent = '▲';
+        this.rim.append(el); this.pips.set(g.id, (p = { el }));
+      }
+      const far = unit(g.dist), size = far.length + g.name;
+      if (p.far !== far) p.el.children[1].textContent = p.far = far;
+      if (p.name !== g.name) p.el.children[2].textContent = p.name = g.name;
+      if (p.color !== g.color) p.el.style.setProperty('--jacket', (p.color = g.color));
+      if (p.size !== size) { p.size = size; p.w = p.el.offsetWidth; p.h = p.el.offsetHeight; }
+      const to = this.dodge(clamp(w / 2 + (x * w) / 2 - p.w / 2, PAD, w - PAD - p.w), clamp(h / 2 - (y * h) / 2 - p.h / 2 - (seen ? 30 : 0), PAD, h - PAD - p.h), p.w, p.h, taken), k = p.x === undefined ? 1 : ease(14, dt);
+      p.x = mix(p.x ?? 0, to[0], k); p.y = mix(p.y ?? 0, to[1], k);
+      taken.push({ left: to[0], top: to[1], right: to[0] + p.w, bottom: to[1] + p.h });
+      p.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+      p.el.firstChild.style.transform = `rotate(${turn.toFixed(0)}deg)`;
+      shown.add(g.id);
+    }
+    for (const id of [...this.pips.keys()]) if (!shown.has(id)) this.unpip(id);
+  }
+  /** The free place nearest to (x, y) for a box: right there, or flush against something in the way. */
+  dodge(x, y, w, h, taken) {
+    const G = 6, inside = (a, b) => a >= PAD - 1 && b >= PAD - 1 && a + w <= innerWidth - PAD + 1 && b + h <= innerHeight - PAD + 1;
+    const free = (a, b) => inside(a, b) && !taken.some((r) => a < r.right + G && a + w > r.left - G && b < r.bottom + G && b + h > r.top - G);
+    if (free(x, y)) return [x, y];
+    const X = [x], Y = [y];
+    for (const r of taken) { X.push(r.left - w - G, r.right + G); Y.push(r.top - h - G, r.bottom + G); }
+    let best = [x, y], cost = 1e9;
+    for (const a of X) for (const b of Y) { const c = Math.hypot(a - x, b - y); if (c < cost && free(a, b)) { cost = c; best = [a, b]; } }
+    return best;
   }
 }

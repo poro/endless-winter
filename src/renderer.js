@@ -12,6 +12,7 @@ import { staticModels } from './models.js';
 import { SEG } from './world.js';
 import { perspective, viewMatrix, mulMat, dot, cross, norm, clamp, mod, IDENT } from './math.js';
 
+export const WHITEOUT = 0.55; // the most an avalanche may cover of what is behind it
 const SLICES = 64, MAX_PUFF = 700;
 const LAMP = norm([-0.42, 0.58, 0.70]), NOLAMPS = new Float32Array(8); // the light over the shop's fitting stand
 // Backdrops a mountain can ask for: [peaks, clouds].
@@ -249,7 +250,7 @@ export class Renderer {
     if (this.msaa) {
       gl.deleteFramebuffer(this.msaa);
       this.rbs.forEach((r) => gl.deleteRenderbuffer(r));
-      [this.scene, ...this.bloom].forEach((t) => { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); });
+      [this.scene, this.clear, ...this.bloom].forEach((t) => { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); });
     }
     const format = this.hdr ? gl.RGBA16F : gl.RGBA8, max = gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES);
     const samples = this.quality < 0.5 ? 0 : Math.min(4, (max && max[0]) || 0);
@@ -263,6 +264,7 @@ export class Renderer {
       return r;
     });
     this.scene = target(gl, texture(gl, w, h, { format }), w, h);
+    this.clear = target(gl, texture(gl, w, h, { format }), w, h); // the scene before any snow is in the air
     this.bloom = [];
     for (let i = 1; i <= 6; i++) { const bw = Math.max(1, w >> i), bh = Math.max(1, h >> i); this.bloom.push(target(gl, texture(gl, bw, bh, { format }), bw, bh)); }
   }
@@ -352,7 +354,7 @@ export class Renderer {
       if (!b.show) continue;
       const m = b.mesh, off = rel(b.origin);
       set(gl, prog, { uWhite: b.white || 0 });
-      if (depth || !b.shells) { this.single(m, prog, off); continue; }
+      if (depth || !b.shells) { this.single(m, prog, off, b.scale > 1 ? [b.scale, 0, 0, 0, 0, b.scale, 0, 0, 0, 0, b.scale, 0, 0, 0, 0, 1] : IDENT); continue; }
       const n = this.quality > 0.8 ? b.shells : 8;
       set(gl, prog, { uShells: n, uOff: off, uM: IDENT });
       gl.vertexAttrib4f(4, 0, 0, 0, 1); gl.vertexAttrib4f(5, 0, 1, 0, 0);
@@ -424,6 +426,14 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     for (const c of v.terrain.live.values()) for (const p of c.shops) if (eye[2] + p.d < 420 && eye[2] + p.d > -40) this.decals(this.decalsOf(p, v.terrain.world), eye, common);
+    // Inside an avalanche the airborne snow is blended over a clear copy of the scene, so it can never hide more than WHITEOUT of it.
+    const veil = puffs.n ? (1 - WHITEOUT) * puffs.close : 0;
+    if (veil > 0.005) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.clear.fbo);
+      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaa);
+    }
+    this.veil = veil;
     if (puffs.n) {
       const n = Math.min(puffs.fill(eye, b.fwd, this.puffBuf[0], this.puffBuf[1]), MAX_PUFF);
       upload(gl, this.puff.buffers[0], this.puffBuf[0], n * 4);
@@ -452,7 +462,7 @@ export class Renderer {
 
     const sf = dot(this.sun, b.fwd), sx = dot(this.sun, b.right) / (sf * tan * aspect), sy = dot(this.sun, b.up) / (sf * tan);
     this.develop(common, {
-      uFrost: v.frost, uAspect: aspect, uSpeed: v.rush, uExposure: pal.exp, uShaft: pal.sun,
+      uFrost: v.frost * (1 - 0.4 * (puffs.n ? puffs.close : 0)), uVeil: veil, uClear: this.clear.tex, uAspect: aspect, uSpeed: v.rush, uExposure: pal.exp, uShaft: pal.sun,
       uSunUv: [sx * 0.5 + 0.5, sy * 0.5 + 0.5], uSunVis: sf > 0 ? clamp(1.7 - Math.max(Math.abs(sx), Math.abs(sy))) * (1 - pal.murk) : 0,
     });
   }
@@ -513,6 +523,6 @@ export class Renderer {
     gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.decals(ROOM_SIGNS, eye, common);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
-    this.develop(common, { uFrost: 0, uAspect: aspect, uSpeed: 0, uExposure: pal.exp, uShaft: [0, 0, 0], uSunUv: [0, 0], uSunVis: 0 });
+    this.develop(common, { uFrost: 0, uVeil: 0, uClear: this.clear.tex, uAspect: aspect, uSpeed: 0, uExposure: pal.exp, uShaft: [0, 0, 0], uSunUv: [0, 0], uSunVis: 0 });
   }
 }

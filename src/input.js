@@ -6,7 +6,7 @@ const GRAB = ['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'], DIGIT = ['Digit1'
 
 export class Input {
   constructor(el, on) {
-    this.held = new Set(); this.btn = new Set(); this.jumpAt = -1; this.drag = null; this.nextGrab = 0;
+    this.held = new Set(); this.btn = new Set(); this.jumpAt = -1; this.latched = false; this.drag = null; this.nextGrab = 0;
     this.scenic = null; // while set, dragging looks around: { dx, dy } in pixels
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, [role="dialog"]')) return;
@@ -25,7 +25,7 @@ export class Input {
       if (this.drag && this.drag.id !== e.pointerId && this.scenic) return;
       if (this.drag && this.drag.id !== e.pointerId) { this.jump(); return; }
       el.setPointerCapture?.(e.pointerId);
-      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), far: 0, x0: e.clientX, sy: e.clientY, y0: e.clientY, ty: performance.now() };
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: e.timeStamp, far: 0, x0: e.clientX, sy: e.clientY, y0: e.clientY, ty: performance.now() };
     });
     el.addEventListener('pointermove', (e) => {
       const g = this.drag;
@@ -48,7 +48,9 @@ export class Input {
     const end = (e) => {
       const g = this.drag;
       if (!g || g.id !== e.pointerId) return;
-      if (e.type === 'pointerup' && performance.now() - g.t < 240 && g.far < 0.25) this.jump();
+      // Event times, not the clock: at a few frames a second the handler itself runs late.
+      const held = e.timeStamp - g.t, up = g.sy - e.clientY;
+      if (e.type === 'pointerup' && (held < 240 && g.far < 0.25 || this.scenic && held < 400 && up > 40 && up > 1.5 * Math.abs(e.clientX - g.x0))) this.jump(); // a tap, or a flick up while looking around
       this.drag = null;
     };
     el.addEventListener('pointerup', end);
@@ -60,10 +62,11 @@ export class Input {
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => this.btn.delete(act));
     }
   }
-  release() { this.held.clear(); this.btn.clear(); this.drag = null; }
-  jump() { this.jumpAt = performance.now(); }
-  consumeJump() { this.jumpAt = -1; }
-  get jumped() { return this.jumpAt >= 0 && performance.now() - this.jumpAt < 150; }
+  release() { this.held.clear(); this.btn.clear(); this.drag = null; this.latched = false; }
+  jump() { this.jumpAt = performance.now(); this.latched = true; }
+  consumeJump() { this.jumpAt = -1; this.latched = false; }
+  /** A jump nobody has used yet, however long ago. For lifts and rests, which must not miss one at a low frame rate; riding only takes fresh ones (read). */
+  get jumped() { return this.latched; }
   /** Turn look-around dragging on or off. */
   look(on) { if (!!this.scenic === on) return; this.scenic = on ? { dx: 0, dy: 0 } : null; this.drag = null; }
 

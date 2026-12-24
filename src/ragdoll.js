@@ -1,5 +1,5 @@
 // Verlet ragdoll: fifteen points, stiff bones, snow underneath.
-import { add, sub, mul, mad, len, norm, rand, lerp3 } from './math.js';
+import { add, sub, mul, mad, len, norm, rand, lerp3, mix, ss } from './math.js';
 
 const BONES = [[0, 1], [1, 2], [1, 3], [1, 4], [3, 4], [0, 3], [0, 4], [3, 5], [5, 7], [4, 6], [6, 8], [0, 9], [0, 10], [9, 10], [9, 3], [10, 4], [9, 4], [10, 3], [9, 11], [11, 13], [10, 12], [12, 14]];
 
@@ -16,6 +16,7 @@ export class Ragdoll {
     });
     this.bones = [...BONES, ...(mode === 'snowboard' ? [[13, 14]] : [])].map(([a, b]) => [a, b, len(sub(this.p[a], this.p[b]))]);
     this.hits = [];
+    this.t = 0;
     this.hp = H; // length of the previous step, so frame-rate changes do not change the speed
     // Skis part company with their owner.
     this.gear = mode === 'ski' ? j.boards.map((b, i) => ({ p: add(b.o, origin), v: add(mul(vel, 0.75), [i ? 3 : -3, rand(3, 6), rand(-2, 2)]), F: b.F, U: b.U, ax: norm([rand(-1, 1), rand(-1, 1), rand(-1, 1)]), w: rand(6, 14) })) : null;
@@ -26,6 +27,8 @@ export class Ragdoll {
   step(h) {
     const { p, q } = this, ratio = h / this.hp;
     this.hp = h;
+    this.t += h;
+    const slide = mix(0.968, 0.93, ss(0.35, 0.9, this.t)); // tumble first, then dig in and stop
     for (let i = 0; i < p.length; i++) {
       const v = mul(sub(p[i], q[i]), 0.9985 * ratio), n = add(p[i], v);
       n[1] -= 13 * h * h;
@@ -48,7 +51,7 @@ export class Ragdoll {
       if (p[i][1] < g) {
         const v = sub(p[i], q[i]), hit = -v[1] / h;
         p[i][1] = g;
-        q[i] = [p[i][0] - v[0] * 0.968, g + Math.min(v[1] * 0.28, 0), p[i][2] - v[2] * 0.968];
+        q[i] = [p[i][0] - v[0] * slide, g + Math.min(v[1] * 0.28, 0), p[i][2] - v[2] * slide];
         if (hit > 5 && this.hits.length < 6) this.hits.push([[...p[i]], hit]);
       }
     }

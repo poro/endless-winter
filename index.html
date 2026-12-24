@@ -14,6 +14,7 @@
   <canvas id="view" aria-label="Endless Winter game view"></canvas>
 
   <div id="tags" aria-hidden="true"></div>
+  <div id="pips" aria-hidden="true"></div>
   <div id="hud">
     <div class="stat left">
       <div><span id="speed" class="num">0</span> <small id="unit">km/h</small></div>
@@ -40,12 +41,14 @@
       <b>Avalanche</b> <span id="gap"></span>
       <div class="track"><i id="gapbar"></i></div>
     </div>
+    <div id="chain" aria-hidden="true"><div id="chain-dial"><b id="chain-x"></b></div><small>Combo</small></div>
     <div id="callouts" role="status"></div>
     <div id="balance"><i id="needle"></i></div>
     <div id="live" aria-live="off"></div>
   </div>
 
   <button id="riders" aria-label="Riders on this mountain"><span id="riders-n"></span><ol id="riders-top"></ol></button>
+  <button id="catchup"><b>Catch up to pack</b> <span id="catchup-gap"></span></button>
   <div id="zenbar">
     <p><span id="zen-verb"></span> <b id="zen-name"></b> <span id="zen-alt"></span> <span id="zen-hint"></span></p>
     <button id="dropin" class="main">Drop In</button>
@@ -117,6 +120,7 @@
       <div><dt>L&ensp;Z</dt><dd>On the snow: ride the chairlift, rest and take in the view</dd></div>
       <div><dt>B</dt><dd>Visit the Ski &amp; Bow Rack, any time</dd></div>
       <div><dt>M&ensp;R&ensp;P</dt><dd>Switch ride, restart, pause</dd></div>
+      <div><dt>G</dt><dd>Multiplayer: catch up to the pack</dd></div>
       <div><dt>C&ensp;N&ensp;H</dt><dd>Look back, sound, hide HUD</dd></div>
     </dl>
     <dl class="touch">

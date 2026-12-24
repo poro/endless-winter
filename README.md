@@ -38,7 +38,7 @@ Pick on the start screen, or press **M** at any time.
 | L | Ride the chairlift | Grab |
 | Z | Rest and take in the view | |
 
-**M** switch ride, **R** restart, **P** or **Esc** pause, **C** look back, **N** sound, **H** hide HUD, **B** ski shop.
+**M** switch ride, **R** restart, **P** or **Esc** pause, **C** look back, **N** sound, **H** hide HUD, **B** ski shop, **G** catch up to the pack (multiplayer).
 
 **Touch or mouse:** drag sideways to carve or spin, swipe up or tap to jump, drag up or down in the air to flip. Touch screens also get Tuck, Grab and Jump buttons, and **Ride lift** is always at hand.
 
@@ -71,7 +71,9 @@ The browser remembers your gear, and other riders see it in multiplayer. **B** h
 - Skis and boards have small feel perks, shown on their cards: **Speed** (top speed), **Carve** (edge grip and turning), **Pop** (jump height and spin speed) and **Powder** (glide in deep snow). None is above 15%, and the starter gear is the baseline. They are the `perks` in `src/gear.js`.
 - **XP** raises your level and rank, from Bunny Hill (Lv 1) to Alpine Legend (Lv 8 and up, without end). **Pts** are for the shop. You start with 250.
 - Both come from distance (more on edge), tricks and dodges (combos count), dropping in from the top of a lift (+60 Pts) and finishing a lap at Wolf Creek (+150 Pts).
-- Chain clean tricks and hazard dodges for a Pts and XP multiplier: ×1, ×1.25, ×1.5, ×2, ×2.5, then ×3. Each link gives you 12 seconds for the next; air, rails and lifts stop the clock. A wipeout or the Yeti ends the chain.
+- Chain clean tricks and hazard dodges for a Pts and XP multiplier: ×1, ×1.25, ×1.5, ×2, ×2.5, then ×3. Each link gives you 12 seconds for the next, shown by the ring round the multiplier; air, rails and lifts stop the clock. A wipeout or the Yeti ends the chain.
+- One trick is worth up to 24 XP before the multiplier. Trick after trick, XP wears off and comes back over about 20 seconds; Pts do not wear off.
+- **First Run Bonus**, once per player: +150 Pts and +60 XP after 200 m, or for two clean tricks in one chain.
 - Better gear unlocks at levels 1 to 6. Prices and levels are the `SHELF` table in `src/progression.js`.
 - Everything is stored in the browser. Gear you wore before levels existed stays yours.
 
@@ -85,7 +87,10 @@ Turn it on from the start screen or the **Multiplayer** button. It is off by def
 - A small badge shows how many riders are in the room and the top scores.
 - If the relay cannot be reached, you keep riding and the game retries in the background.
 
-Riders share a room, not a starting line, so you only see each other when you are on the same stretch of the same mountain. The relay lives in [`worker/`](worker/README.md).
+- Join a room where the nearest rider is more than 60 m away and you drop in 15 to 25 m from the pack. The same happens after a crash if they are that far ahead, or when you press **G** or **Catch up to pack**. Never on a lift or in the shop.
+- Arrows at the edge of the screen point to up to four riders you cannot see: ▲ ahead, ▼ behind.
+
+You only see each other in 3D when you are on the same stretch of the same mountain. The relay lives in [`worker/`](worker/README.md).
 
 ## Tricks
 
@@ -148,6 +153,7 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 - `src/renderer.js`, `src/shaders/`: WebGL2 renderer
 - `src/audio.js`: synthesised sound
 - `src/zen.js`, `src/lifts.js`: lift rides, rests, chairs and ropes
+- `src/pack.js`: catching up with the other riders
 - `src/skiers.js`: the people you watch from the chair
 - `src/shop.js`, `src/shopmodel.js`: the Ski & Bow Rack: its view and controls, the building, the room and Gus
 - `src/progression.js`, `src/designer.js`: XP, levels, points, ownership and prices; the Design tab
@@ -160,7 +166,8 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 
 `window.__EW` is a playground, also used by automated checks. Besides the game objects it has:
 
-- `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, level, trick, custom, visible), `enable()`, `disable()`, `join(code)`
+- `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, level, trick, custom, visible), `pips`, `gap` (metres to the nearest rider), `regrouping`, `regrouped`, `catchUp()`, `enable()`, `disable()`, `join(code)`
+- `__EW.wipe`: recovery thresholds and `last` (`sim` and `real` seconds of the last crash); `__EW.whiteout`: `cap`, `clear`, `frost`
 - `__EW.zen`: `state` (`ride`, `boarding`, `lift`, `unloading`, `rest`), `liftName`, `progress` (0 base to 1 top), `altitude`, `startLift()`, `dropIn()`, `startRest()`
 - `__EW.shop`: `open`, `phase`, `look`, `jokes`, `spots` (shops near you), `enter()`, `close()`, `choose(kind, id)` (kind is `ski`, `board`, `outfit` or `head`), `craft(mode)`, `joke()`
-- `__EW.prog`: `level`, `xp`, `points`, `rank`, `next`, `combo`, `comboLeft`, `perks` (of the equipped ride), `owned` (ids per kind), `customs`, `trying`, `view`, `SHELF`, `PATTERNS`, `offer(kind, id)`, `grant(pts, xp)`, `buy(kind, id)`, `sell(kind, id)`, `craftCustom(design)`, `tryOn(kind, id)` (inside the shop), `equip(kind, id)`, `tab(kind)`
+- `__EW.prog`: `level`, `xp`, `points`, `rank`, `next`, `combo`, `comboLeft`, `perks` (of the equipped ride), `firstRun`, `trickXp`, `owned` (ids per kind), `customs`, `trying`, `view`, `SHELF`, `PATTERNS`, `offer(kind, id)`, `grant(pts, xp)`, `buy(kind, id)`, `sell(kind, id)`, `craftCustom(design)`, `tryOn(kind, id)` (inside the shop), `equip(kind, id)`, `tab(kind)`

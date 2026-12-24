@@ -15,6 +15,8 @@ export class Avalanche {
     this.key = new Float32Array(N);
   }
   get gap() { return this.target.d - this.front(this.target.pos[0]); }
+  /** 0 to 1: how much of the snow in the air has to be seen through, because it is all around the rider. The renderer turns this into its veil. */
+  get close() { return ss(36, 12, this.gap); }
   /** Distance down the mountain that the front has reached at x. */
   front(x) {
     const u = Math.abs(x - this.world.center(this.d));

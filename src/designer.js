@@ -18,7 +18,7 @@ export class Designer {
   constructor(on) {
     this.on = on;
     this.draft = { kind: 'board', name: randomName('board'), base: BASES[3][1], accent: ACCENTS[2][1], pattern: 'peaks', edge: EDGES[0][1] };
-    const row = (label, ...kids) => make('div', { className: 'field' }, make('h4', { textContent: label }), ...kids);
+    const row = (label, ...kids) => make('div', { className: 'field' }, make('h4', { textContent: label.split(' ')[0] }, make('span', { textContent: label.slice(label.split(' ')[0].length) })), ...kids);
     const group = (label, cls, kids) => { const g = make('div', { className: cls }, ...kids); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label); return g; };
     const button = (key, value, props, ...kids) => { const b = make('button', { type: 'button', ...props }, ...kids); b.dataset.set = key; b.dataset.value = value; on.tap(b, () => this.set(key, value)); return b; };
     const swatches = (key, label, list) => row(label, group(label, 'swatches', list.map(([name, hex]) => { const b = button(key, hex, { title: name }, make('i')); b.setAttribute('aria-label', name); b.firstChild.style.background = hex; return b; })));

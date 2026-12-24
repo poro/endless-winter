@@ -6,6 +6,8 @@ import { pose } from './body.js';
 import { Ragdoll } from './ragdoll.js';
 import { perksOf } from './gear.js';
 
+/** Getting up again, in seconds: the earliest, when you have to, the speed that counts as settled, how long nothing can hurt you, and how long the push back up to speed lasts. */
+export const CRASH = { min: 0.85, max: 1.05, slow: 6, safe: 1.2, push: 1.2 };
 const G = 14, GAIR = 12.5, PI = Math.PI, UP = [0, 1, 0];
 
 export const GRABS = {
@@ -35,7 +37,7 @@ export class Rider {
     Object.assign(this, {
       state: 'ride', t: 0, steer: 0, lean: 0, crouch: 0.2, squash: 0, tuck: 0, brake: 0, slip: 0, ice: 0,
       spin: 0, spinV: 0, flip: 0, flipV: 0, tilt: 0, corked: false, airT: 0, ttl: 0, apex: 0, launchY: 0, flipHeld: 0, steerHeld: 0, trickable: false, popped: false,
-      grab: -1, grabK: 0, grabs: {}, stance: 0, fakie: false, fakieT: 0, boost: 0, safe: 2.5, bal: 0, balV: 0, rail: null, railT: 0, grindYaw: 0, rag: null, gear: null, white: 0, show: true, seatK: 0,
+      grab: -1, grabK: 0, grabs: {}, stance: 0, fakie: false, fakieT: 0, boost: 0, push: 0, safe: 2.5, bal: 0, balV: 0, rail: null, railT: 0, grindYaw: 0, rag: null, gear: null, white: 0, show: true, seatK: 0,
     });
     this.n = this.world.normal(x, d);
     this.frame(0);
@@ -53,6 +55,7 @@ export class Rider {
     if (this.calm) { this.safe = 2.5; return; }
     this.safe = Math.max(0, this.safe - h);
     this.boost = Math.max(0, this.boost - h);
+    this.push = Math.max(0, this.push - h);
     if (this.state === 'ride') this.ride(h, inp);
     else if (this.state === 'air') this.fly(h, inp);
     else if (this.state === 'grind') this.grind(h, inp);
@@ -90,6 +93,7 @@ export class Rider {
     vf += (-G * f[1] - G * mix(0.05, 0.015, row.ice) - drag * vf * vf - this.slip * 0.25) * h;
     vs += -G * s[1] * 0.3 * h;
     if (this.boost > 0) vf += 6.5 * h;
+    if (this.push > 0 && vf < 16) vf += 6 * Math.min(this.push / CRASH.push, 1) * h; // back up to speed after a crash, fading out
     if (inp.brake) vf -= Math.min(12 * h, Math.max(vf - 5, 0));
     if (vf < 5) vf += 6 * h;
     this.vel = add(mul(f, vf), mul(s, vs));
@@ -288,22 +292,32 @@ export class Rider {
     this.rag.step(h);
     this.pos = this.rag.center();
     this.vel = this.rag.velocity();
-    this.white = Math.min(0.75, this.white + h * 0.4);
-    if (this.wipeT > 2.1 && (this.speed < 2.5 || this.wipeT > 3.4)) this.recover();
+    this.white = Math.min(0.5, this.white + h * 0.5);
+    if (this.wipeT > CRASH.min && (this.speed < CRASH.slow || this.wipeT > CRASH.max)) this.recover();
   }
   recover() {
-    let x = this.pos[0], d = Math.max(this.d, 0);
-    const c = this.world.row(d);
-    x = clamp(x, c.c - c.width, c.c + c.width);
-    for (let k = 0; k < 14 && this.world.around(d, 3, 9).some((p) => Math.abs(p.x - x) < p.r + 1.6 && p.d > d - 2 && p.d < d + 8); k++) x += (this.world.lane(d, 0) > x ? 1 : -1) * 1.5;
-    const keep = { white: this.white, mode: this.mode };
-    this.reset(d);
-    this.pos = [x, this.world.ground(x, d), -d];
-    this.n = this.world.normal(x, d);
-    this.vel = [0, -2.5, -6];
-    Object.assign(this, keep, { safe: 2.2, crouch: 1, squash: 1 });
-    this.frame(0);
+    const w = this.world, d = Math.max(this.d, 0), c = w.row(d), x0 = clamp(this.pos[0], c.c - c.width, c.c + c.width), side = w.lane(d, 0) > x0 ? 1 : -1;
+    // The nearest spot with an open run in front of it, towards the lane first. The lane itself is always free of trunks and rocks.
+    let x = w.lane(d, 0);
+    for (let k = 0; k < 30; k++) {
+      const q = x0 + side * Math.ceil(k / 2) * (k % 2 ? 1.5 : -1.5);
+      if (Math.abs(q - c.c) <= c.width && w.open(q, d, 22)) { x = q; break; }
+    }
+    const { white } = this;
+    this.place(x, d, clamp(this.speed, 8, 11));
+    Object.assign(this, { white, safe: CRASH.safe, push: CRASH.push, crouch: 0.8, squash: 0.7 });
     this.emit('up', {});
+  }
+  /** Stand at (x, d), riding down the run at this speed. */
+  place(x, d, speed) {
+    const w = this.world;
+    this.reset(d);
+    this.pos = [x, w.ground(x, d), -d];
+    this.n = w.normal(x, d);
+    this.heading = Math.atan2(w.center(d + 4) - w.center(d - 4), 8);
+    this.vel = mul(flat([Math.sin(this.heading), 0, -Math.cos(this.heading)], this.n), speed);
+    this.vy = this.vel[1];
+    this.frame(0);
   }
 
   /** Smooth the pose and rebuild the orientation frame once per rendered frame. */

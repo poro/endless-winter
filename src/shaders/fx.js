@@ -121,7 +121,7 @@ void main(){
   o = vec4(c/12.*.92,1.);
 }`;
 export const POST_FS = HEAD + `
-uniform sampler2D uTex, uBloom, uNoise; uniform vec2 uSunUv; uniform float uSunVis, uFrost, uTime, uAspect, uSpeed, uExposure; uniform vec3 uShaft;
+uniform sampler2D uTex, uBloom, uNoise, uClear; uniform vec2 uSunUv; uniform float uSunVis, uFrost, uVeil, uTime, uAspect, uSpeed, uExposure; uniform vec3 uShaft;
 in vec2 vUv; out vec4 o;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 float h1(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -146,13 +146,14 @@ void main(){
     float ab = .0014*r2;
     col = vec3(texture(uTex,uv+c*ab*2.).r, texture(uTex,uv).g, texture(uTex,uv-c*ab*2.).b);
   }
+  if(uVeil>.005) col = mix(col, texture(uClear,uv).rgb, uVeil);              // see through a whiteout
   col += texture(uBloom,uv).rgb*.085;
   if(uSunVis>.01){                                                         // shafts of light
     vec3 g = vec3(0.); vec2 st = (uSunUv-uv)/18., p = uv+st*j; float w = 1.;
     for(int i=0;i<16;i++){ g += texture(uBloom,p).rgb*w; w *= .92; p += st; }
     col += min(g/16.,vec3(1.4))*.055*uSunVis*uShaft;
   }
-  col = mix(col, vec3(.80,.88,.97)*(.55+.5*uv.y), frost*.80);
+  col = mix(col, vec3(.80,.88,.97)*(.55+.5*uv.y), min(frost*.80,.5));
   col *= 1.-r2*.55;
   col = aces(col*uExposure);
   float l = dot(col,vec3(.3,.59,.11));
