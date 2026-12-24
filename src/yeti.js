@@ -1,8 +1,13 @@
-// Bigfoot: waits in the pines, charges, chases on foot and, given the chance, has a snack.
+// The White Yeti: waits in the pines, charges, chases on foot and, given the chance, has a snack.
 import { add, sub, mul, mad, dot, cross, norm, lerp3, mix, clamp, ss, ease, wrapPi, rand, flat, ik, rotate } from './math.js';
 import { Builder } from './models.js';
 
-const FUR = [0.20, 0.105, 0.055], FACE = [0.13, 0.085, 0.075], S = 1.42;
+// White on white needs shadow to read: ice-blue shade gathers under the trunk and down the limbs.
+const FUR = [0.88, 0.96, 1.07], SHADE = [0.33, 0.43, 0.57], FACE = [0.56, 0.71, 0.84], DARK = [0.07, 0.11, 0.18], S = 1.42;
+const EYE = [0.10, 0.62, 1.0], GLOW = -6;
+const LIMB = (t) => lerp3(FUR, SHADE, 0.15 + 0.7 * ss(0.1, 0.9, t));
+/** Darker towards the hips, and down both flanks to outline him from the front and from behind. */
+const TRUNK = (t, an) => lerp3(FUR, SHADE, clamp(0.75 * ss(0.7, 0.05, t) + 0.55 * Math.abs(Math.cos(an)) ** 3));
 
 export class Yeti {
   constructor(world, x, d, target, emit) {
@@ -47,14 +52,15 @@ export class Yeti {
         face = this.a; reach = 1;
         const T = this.stateT, m = this.mouthPos(), hold = this.handPos();
         const k = ss(0.55, 0.9, T), bite = T > 0.9 && T < 2.3;
-        r.pos = lerp3(hold, add(m, [0, 1.05, 0]), k); // head first, skis last r.vel = [0, 0, 0]; r.up = [0, 1, 0]; r.n = [0, 1, 0];
+        r.pos = lerp3(hold, add(m, [0, 1.05, 0]), k); // head first, skis last
+        r.vel = [0, 0, 0]; r.up = [0, 1, 0]; r.n = [0, 1, 0];
         r.heading = -this.a; r.flip = Math.PI * ss(0.3, 0.9, T); r.tilt = 0.25 * Math.sin(this.t * 17); r.crouch = 0.35 + 0.3 * Math.sin(this.t * 19);
         this.mouth = bite ? 0.5 + 0.5 * Math.cos((T - 0.9) * Math.PI * 2 * 2.15) : T < 0.9 ? k : 0.3;
         if (bite) { const n = Math.floor((T - 0.9) * 2.15 + 0.5); if (n > this.bites) { this.bites = n; this.emit('bite', { pos: m }); } }
         if (T > 2.35) {
           r.flip = 0; r.tilt = 0;
           r.safe = 0; r.pos = m; r.state = 'air';
-          r.wipe('Bigfoot spat you out', [Math.sin(this.a) * 3, 6.5, -Math.max(Math.cos(this.a) * 9, 7)]);
+          r.wipe('The Yeti spat you out', [Math.sin(this.a) * 3, 6.5, -Math.max(Math.cos(this.a) * 9, 7)]);
           this.emit('spit', { pos: m });
           this.go('burp');
         }
@@ -84,7 +90,7 @@ export class Yeti {
     this.y += (g - this.y) * ease(30, h);
     this.phase += (this.v / 2.7) * Math.PI * h;
     const f = Math.floor(this.phase / Math.PI);
-    if (f !== this.foot && this.v > 1) { this.foot = f; this.emit('stomp', { x: this.x, d: this.d, a: this.a, side: f % 2 ? 1 : -1, gap }); }
+    if (f !== this.foot && this.v > 1) { this.foot = f; this.emit('stomp', { x: this.x, d: this.d, a: this.a, side: f % 2 ? 1 : -1, gap, v: this.v }); }
   }
   frame() { const F = [Math.sin(this.a), 0, -Math.cos(this.a)]; return { F, R: cross(F, [0, 1, 0]) }; }
   mouthPos() { const { F } = this.frame(); return add(this.pos, [F[0] * 0.75 * S, 2.02 * S, F[2] * 0.75 * S]); }
@@ -97,19 +103,19 @@ export class Yeti {
     const bob = Math.abs(Math.sin(ph)) * 0.10 * run, breathe = Math.sin(t * 2.2) * 0.015, lean = mix(0.16, 0.48, run) * (1 - eat) - 0.18 * this.roar * (1 - run);
     const pelvis = P(-0.05, 0, 0.98 + bob - 0.06 * run), spine = norm(add(mul(U, Math.cos(lean)), mul(F, Math.sin(lean))));
     const chest = mad(pelvis, spine, 0.55 * S), neck = mad(pelvis, spine, 0.86 * S), swing = Math.sin(ph) * 0.35 * run, side = norm(add(R, mul(F, swing * 0.6))), front = flat(F, spine);
-    b.special = 0.115; b.snow = 0.42;
+    b.special = 0.115; b.snow = 0.16;
     // Trunk: a barrel chest sliding into a neckless hump.
     b.tube([mad(pelvis, spine, -0.18 * S), pelvis, mad(mad(pelvis, spine, 0.30 * S), front, 0.05), mad(chest, spine, 0.08), mad(neck, front, -0.03), mad(mad(neck, spine, 0.12 * S), front, 0.05)],
-      [0.24, 0.31, 0.35 + breathe, 0.42 + breathe, 0.32, 0.17].map((x) => x * S), FUR, { side, flat: 0.80, sub: 5, seg: 22, gloss: 0 });
+      [0.24, 0.31, 0.35 + breathe, 0.42 + breathe, 0.32, 0.17].map((x) => x * S), TRUNK, { side, flat: 0.80, sub: 5, seg: 22, gloss: 0 });
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1, q = ph + (i ? Math.PI : 0), sw = Math.sin(q), lift = Math.max(0, Math.cos(q));
       // Legs: planted foot slides back, free foot swings through high.
       const hip = mad(mad(pelvis, side, s * 0.17 * S), spine, -0.06), foot = P(0.02 + sw * 0.52 * run, s * 0.20, 0.09 + lift * 0.42 * run);
       const l = ik(hip, foot, 0.50 * S, 0.50 * S, norm(add(F, mul(R, s * 0.25))));
       b.special = 0.095;
-      b.tube([hip, lerp3(hip, l.joint, 0.5), l.joint, lerp3(l.joint, l.end, 0.5), l.end], [0.23, 0.215, 0.165, 0.150, 0.125].map((x) => x * S), FUR, { sub: 3, seg: 16, gloss: 0 });
+      b.tube([hip, lerp3(hip, l.joint, 0.5), l.joint, lerp3(l.joint, l.end, 0.5), l.end], [0.23, 0.215, 0.165, 0.150, 0.125].map((x) => x * S), LIMB, { sub: 3, seg: 16, gloss: 0 });
       const toe = norm(add(F, [0, -lift * run * 0.9 + 0.02, 0]));
-      b.special = 0.04; b.tube([mad(l.end, toe, -0.13 * S), mad(mad(l.end, toe, 0.05 * S), U, -0.03), mad(mad(l.end, toe, 0.27 * S), U, -0.04)], [0.11, 0.135, 0.105].map((x) => x * S), mul(FACE, 1.2), { side: cross(toe, U), flat: 0.62, sub: 3, gloss: 0.1 });
+      b.special = 0.04; b.tube([mad(l.end, toe, -0.13 * S), mad(mad(l.end, toe, 0.05 * S), U, -0.03), mad(mad(l.end, toe, 0.27 * S), U, -0.04)], [0.11, 0.135, 0.105].map((x) => x * S), FACE, { side: cross(toe, U), flat: 0.62, sub: 3, gloss: 0.1 });
       // Arms: long, swinging; reaching when close, high in a roar, drumming when he loses.
       const sh = mad(mad(neck, side, s * 0.35 * S), spine, -0.13 * S), aw = -sw * 0.62 * run;
       let hand = add(sh, add(add(mul(F, (0.22 + aw) * S), mul(R, s * 0.24 * S)), [0, (-0.80 + 0.22 * Math.abs(aw)) * S, 0]));
@@ -119,12 +125,12 @@ export class Yeti {
       hand = lerp3(hand, grabAt, this.reach);
       const a = ik(sh, hand, 0.48 * S, 0.50 * S, norm(add(add(mul(R, s * 0.9), mul(F, -0.7)), [0, -0.5, 0])));
       b.special = 0.11;
-      b.tube([mad(sh, side, -s * 0.08), lerp3(sh, a.joint, 0.45), a.joint, lerp3(a.joint, a.end, 0.55), a.end], [0.205, 0.165, 0.135, 0.130, 0.090].map((x) => x * S), FUR, { sub: 3, seg: 16, gloss: 0 });
+      b.tube([mad(sh, side, -s * 0.08), lerp3(sh, a.joint, 0.45), a.joint, lerp3(a.joint, a.end, 0.55), a.end], [0.205, 0.165, 0.135, 0.130, 0.090].map((x) => x * S), LIMB, { sub: 3, seg: 16, gloss: 0 });
       b.special = 0; b.snow = 0;
       const hd = norm(sub(a.end, a.joint));
       b.tube([mad(a.end, hd, -0.03), mad(a.end, hd, 0.07 * S), mad(a.end, hd, 0.13 * S)], [0.085, 0.10, 0.075].map((x) => x * S), FACE, { flat: 0.62, side: R, sub: 2, gloss: 0.15 });
       for (let k = -1.5; k <= 1.5; k++) { const p = mad(mad(a.end, hd, 0.13 * S), R, k * 0.05 * S); b.tube([p, mad(mad(p, hd, 0.09 * S), F, 0.02), mad(mad(p, hd, 0.15 * S), F, -0.01)], [0.028, 0.026, 0.012].map((x) => x * S), FACE, { seg: 6, sub: 1, gloss: 0.15 }); }
-      b.snow = 0.42;
+      b.snow = 0.16;
     }
     // Head, thrust forward from the hump.
     const to = clamp(wrapPi(Math.atan2(this.target.pos[0] - this.x, this.target.d - this.d) - this.a), -0.9, 0.9) * (1 - eat), nod = -0.35 * this.roar + (eat ? -0.25 + 0.2 * this.mouth : 0);
@@ -132,14 +138,16 @@ export class Yeti {
     const c = add(add(neck, mul(hf, 0.23 * S)), mul(hu, 0.22 * S)), H = (f, s, u) => mad(mad(mad(c, hf, f * S), hs, s * S), hu, u * S), m = this.mouth;
     b.special = 0.075;
     b.tube([H(-0.09, 0, -0.19), H(-0.05, 0, 0), H(-0.05, 0, 0.17), H(-0.07, 0, 0.29)], [0.17, 0.215, 0.175, 0.07].map((x) => x * S), FUR, { side: hs, flat: 0.95, sub: 4, seg: 18, gloss: 0 });
-    b.special = 0.05; b.tube([H(-0.02, 0, -0.17 - 0.13 * m), H(0.09, 0, -0.20 - 0.15 * m), H(0.15, 0, -0.17 - 0.15 * m)], [0.13, 0.115, 0.07].map((x) => x * S), mul(FUR, 0.9), { side: hs, flat: 0.6, sub: 3, gloss: 0 }); // jaw
+    b.special = 0.05; b.tube([H(-0.02, 0, -0.17 - 0.13 * m), H(0.09, 0, -0.20 - 0.15 * m), H(0.15, 0, -0.17 - 0.15 * m)], [0.13, 0.115, 0.07].map((x) => x * S), lerp3(FUR, SHADE, 0.45), { side: hs, flat: 0.6, sub: 3, gloss: 0 }); // jaw
     b.special = 0; b.snow = 0;
     b.tube([H(0.09, 0, 0.15), H(0.135, 0, 0.05), H(0.17, 0, -0.045)], [0.115, 0.135, 0.105].map((x) => x * S), FACE, { side: hs, flat: 0.52, sub: 3, gloss: 0.2 });
-    b.tube([H(0.155, -0.14, 0.095), H(0.215, 0, 0.12), H(0.155, 0.14, 0.095)], [0.032, 0.046, 0.032].map((x) => x * S), mul(FACE, 0.7), { gloss: 0.1 }); // brow
-    b.ball(H(0.245, 0, 0.0), 0.047 * S, mul(FACE, 0.7), 0.4, [1.2, 0.8, 1]);
-    b.tube([H(0.12, 0, -0.06), H(0.13, 0, -0.10 - 0.12 * m)], [0.105 * S, 0.10 * S], [0.16, 0.012, 0.012], { side: hs, flat: 0.75, sub: 1, gloss: 0.5 }); // gullet
+    b.tube([H(0.155, -0.14, 0.095), H(0.215, 0, 0.12), H(0.155, 0.14, 0.095)], [0.032, 0.046, 0.032].map((x) => x * S), lerp3(FACE, DARK, 0.5), { gloss: 0.1 }); // brow
+    b.ball(H(0.245, 0, 0.0), 0.047 * S, DARK, 0.4, [1.2, 0.8, 1]);
+    b.tube([H(0.12, 0, -0.06), H(0.13, 0, -0.10 - 0.12 * m)], [0.105 * S, 0.10 * S], [0.10, 0.02, 0.06], { side: hs, flat: 0.75, sub: 1, gloss: 0.5 }); // gullet
     for (const s of [-1, 1]) {
-      b.ball(H(0.198, s * 0.066, 0.063), 0.030 * S, [0.95, 0.75, 0.25], 0.9); b.ball(H(0.221, s * 0.064, 0.063), 0.013 * S, [0.01, 0.01, 0.01], 1);
+      b.ball(H(0.184, s * 0.068, 0.060), 0.044 * S, DARK, 0.2); // dark sockets make the glow read by day
+      b.special = GLOW; b.ball(H(0.204, s * 0.067, 0.063), 0.033 * S, EYE); b.special = 0;
+      b.ball(H(0.230, s * 0.065, 0.063), 0.011 * S, [0.01, 0.02, 0.05], 1);
       b.ball(H(-0.05, s * 0.215, 0.05), 0.055 * S, FACE, 0.1, [0.6, 1.1, 0.9]);
     }
     for (let k = -2; k <= 2; k++) {

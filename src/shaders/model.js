@@ -1,4 +1,4 @@
-// Everything built from triangles that is not the slope: riders, trees, sleds, Bigfoot, buildings.
+// Everything built from triangles that is not the slope: riders, trees, sleds, the Yeti, wolves, buildings.
 import { HEAD, SKY, SHADOW, GLITTER } from './common.js';
 
 const XFORM = `

@@ -1,6 +1,6 @@
 # Endless Winter
 
-Snowboard or ski down a mountain that never ends. Throw tricks off kickers, cliffs, rails and logs while avalanches, snowmobiles and Bigfoot try to end your run.
+Snowboard or ski down a mountain that never ends. Throw tricks off kickers, cliffs, rails and logs while avalanches, snowmobiles, wolf packs and a White Yeti try to end your run.
 
 No engine, no libraries, no asset files. The game makes no network requests unless you turn multiplayer on. Everything is generated in code: WebGL2/GLSL for the picture, Web Audio for the sound, plain ES modules for the rest.
 
@@ -96,7 +96,8 @@ Riders share a room, not a starting line, so you only see each other when you ar
 
 - **Avalanche:** a wall of snow chases you from behind. Tuck to outrun it, or land big airs to gain ground.
 - **Snowmobiles:** they cross the run, climb towards you or race beside you. Dodge them, or jump over for a bonus.
-- **Bigfoot:** he comes out of the pines and he is hungry. Outrun him, juke him or fly over him.
+- **The White Yeti:** he comes out of the pines on both mountains, and he is hungry. Outrun him, juke him or fly over him for a Yeti Dodge.
+- **Wolf packs** (Wolf Creek only): a howl from the treeline, then three to five wolves bound across the run. Carve past them or jump over them for a Wolf Pack Clear.
 
 ## Mountains
 
@@ -127,7 +128,7 @@ To add a mountain, add an entry to `src/mountains.js` (zones, light, backdrop, u
 | `?mountain=wolf-creek` | Choose the mountain: `endless-peak` (default) or `wolf-creek` |
 | `?mode=ski` | Start on skis (`snowboard` is the default) |
 | `?zone=bowl` | Start in a zone: `bowl`, `glade`, `lifts`, `cliffs`, `chute`; on Wolf Creek `summit`, `ridge`, `waterfall`, `face`, `bonanza`, `base` |
-| `?force=avalanche` | Send only one hazard, often: `avalanche`, `snowmobile`, `bigfoot` |
+| `?force=avalanche` | Send only one hazard, often: `avalanche`, `snowmobile`, `yeti` (or `bigfoot`), `wolfpack` (or `wolves`, Wolf Creek only) |
 | `?seed=42` | A different mountain |
 | `?quality=0.5` | Lower the rendering quality |
 | `?room=CODE` | Turn multiplayer on and join this room |
@@ -141,7 +142,7 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 - `src/mountains.js`: the registry of mountains: zones, run names, light, units
 - `src/world.js`, `src/terrain.js`: the mountain as functions of position, and its meshes
 - `src/rider.js`, `src/body.js`, `src/ragdoll.js`: physics, animated rider, crashes
-- `src/hazards.js`, `src/avalanche.js`, `src/sled.js`, `src/yeti.js`: things that chase you
+- `src/hazards.js`, `src/avalanche.js`, `src/sled.js`, `src/yeti.js`, `src/wolves.js`: things that chase you or get in your way
 - `src/renderer.js`, `src/shaders/`: WebGL2 renderer
 - `src/audio.js`: synthesised sound
 - `src/zen.js`, `src/lifts.js`: lift rides, rests, chairs and ropes

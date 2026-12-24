@@ -50,6 +50,7 @@ export const MOUNTAINS = {
     units: 'imperial', elevation: { top: 11904, base: 10300 }, sun: norm([0.42, 0.40, -0.82]), panorama: 'sanjuan', titleAt: 150,
     stops: ['Alberta Peak', 'Knife Ridge / Horseshoe', 'Alberta Face / Treasure', 'Bonanza / Base'],
     light: { order: ['bluebird', 'bluebird', 'afternoon', 'bluebird', 'flurry', 'bluebird', 'alpen'], length: 1296 },
+    wolves: true, // packs cross the runs here
     lodgeSign: 'WOLF CREEK SKI AREA', shop: { first: 104, zone: 'base', at: 248 },
   },
 };

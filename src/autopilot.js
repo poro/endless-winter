@@ -24,6 +24,7 @@ export class Autopilot {
     for (const f of this.targets) if (f.type !== 'rail' && Math.abs(r.pos[0] - f.x) < f.w / 2 && f.d - r.d > 0 && f.d - r.d < t) o.jump = true;
     for (const f of this.targets) if (f.type === 'rail' && Math.abs(r.pos[0] - f.x) < 1.4 && f.d - r.d > 1 && f.d - r.d < r.speed * 0.32) o.jump = true;
     for (const s of hz.sleds) { const dd = s.d - r.d, close = dd / Math.max(r.speed - s.v * Math.cos(s.a), 4); if (close > 0 && close < 0.34 && Math.abs(s.x + Math.sin(s.a) * s.v * close - r.pos[0]) < 3) o.jump = true; }
+    if (hz.pack) for (const s of hz.pack.wolves) { const dd = s.d - r.d, close = dd / Math.max(r.speed - s.v * Math.cos(s.a), 4); if (close > 0 && close < 0.30 && Math.abs(s.x + Math.sin(s.a) * s.v * close - r.pos[0]) < 1.8) o.jump = true; }
     if (hz.yeti && hz.yeti.state === 'charge' && Math.hypot(hz.yeti.x - r.pos[0], hz.yeti.d - r.d) < 6.5) o.jump = true;
     return o;
   }
@@ -49,6 +50,10 @@ export class Autopilot {
       for (const s of hz.sleds) for (const t of [0.4, 0.8, 1.2, 1.7]) {
         const dd = v * t, sx = s.x + Math.sin(s.a) * s.v * t, sd = s.d + Math.cos(s.a) * s.v * t - d0, q = Math.hypot(at(dd) - sx, (dd - sd) * 0.6);
         if (q < 3.6) c += (3.6 - q) * 90 / t;
+      }
+      if (hz.pack) for (const s of hz.pack.wolves) for (const t of [0.4, 0.8, 1.2, 1.7]) {
+        const dd = v * t, q = Math.hypot(at(dd) - s.x - Math.sin(s.a) * s.v * t, (dd - s.d - Math.cos(s.a) * s.v * t + d0) * 0.6);
+        if (q < 2.8) c += (2.8 - q) * 60 / t;
       }
       const y = hz.yeti;
       if (y && y.state !== 'sulk') { const dd = Math.max(y.d - d0, 0), q = Math.abs(at(dd + 6) - y.x); if (dd < 60 && q < 11) c += (11 - q) * 14; }

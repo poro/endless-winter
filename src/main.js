@@ -26,7 +26,7 @@ import { nameTrick } from './tricks.js';
 import { lantern } from './models.js';
 import { clamp, mix, add, sub, mul, mad, rand, ease, cross, norm, lerp3, noise1 } from './math.js';
 
-const STEP = 1 / 120, HZ = { avalanche: 'avalanche', snowmobile: 'sled', sled: 'sled', bigfoot: 'yeti', yeti: 'yeti' };
+const STEP = 1 / 120, HZ = { avalanche: 'avalanche', snowmobile: 'sled', sled: 'sled', bigfoot: 'yeti', yeti: 'yeti', wolfpack: 'wolves', wolves: 'wolves' };
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
 const SAVED = 'endless-winter.mountain';
@@ -132,18 +132,31 @@ function boot() {
       case 'sledDodge': say('Sled dodge', 180, '', '', 0.25); break;
       case 'sledOver': say('Over the snowmobile', 650, '', 'big'); break;
       case 'yeti': break;
-      case 'roar': audio.roar(1); shake(0.45); note('Bigfoot', 'Do not stop', 'alert'); break;
+      case 'roar': audio.roar(1); shake(0.45); note('Yeti', 'Do not stop', 'alert'); break;
       case 'stomp': {
         tracks.print(e.x + Math.cos(e.a) * 0.3 * e.side, e.d - Math.sin(e.a) * 0.3 * e.side, e.a, 0.34, 0.62, 1, 1);
-        spray.burst([e.x, world.height(e.x, e.d) + 0.1, -e.d], [Math.sin(e.a) * 3, 1, -Math.cos(e.a) * 3], 22, 2.2, 1, 1.4);
+        // Snow flies up round the foot and is kicked out behind it.
+        const k = clamp(e.v / 14, 0.4, 1), fx = e.x + Math.cos(e.a) * 0.3 * e.side, fd = e.d - Math.sin(e.a) * 0.3 * e.side, foot = [fx, world.height(fx, fd) + 0.15, -fd];
+        spray.burst(foot, [Math.sin(e.a) * 3, 1.6, -Math.cos(e.a) * 3], Math.round(40 * k), 2.6, 1.3, 1.7);
+        spray.burst(foot, [-Math.sin(e.a) * 4, 3.2, Math.cos(e.a) * 4], Math.round(20 * k), 1.6, 1.4, 1.2);
         const n = clamp(1 - e.gap / 45); if (n > 0) { audio.thud(n * 0.9, 75); shake(n * n * 0.45); }
         break;
       }
-      case 'yetiAir': say('Over Bigfoot', 900, '', 'big'); break;
+      case 'yetiAir': say('Yeti Dodge!', 900, 'Right over his head', 'big'); break;
       case 'chomp': audio.roar(0.8); shake(0.8); slowFor = 0.3; score.drop(); note('Caught', 'He is hungry', 'bad'); break;
       case 'bite': audio.bite(); shake(0.5); spray.burst(e.pos, [0, 2, 0], 14, 2); break;
       case 'spit': audio.burp(); break;
-      case 'escaped': if (rider.state !== 'wipe' && rider.state !== 'caught') say(e.close < 7 ? 'Juked Bigfoot' : 'Outran Bigfoot', e.close < 7 ? 750 : 450, `${hud.unit.near(e.close)} away`, 'big'); break;
+      case 'escaped': if (rider.state !== 'wipe' && rider.state !== 'caught') say('Yeti Dodge!', e.close < 7 ? 750 : 450, `${hud.unit.near(e.close)} away`, 'big'); break;
+      case 'howl': audio.howl(e.side); note('Wolf pack', 'A howl from the treeline', 'soft'); break;
+      case 'wolves': break;
+      case 'paw': {
+        if (Math.abs(e.d - rider.d) > 120) break;
+        spray.burst([e.x, world.height(e.x, e.d) + 0.08, -e.d], [-Math.sin(e.a) * 1.5, 1.8, Math.cos(e.a) * 1.5], quality > 0.5 ? 16 : 8, 1.5, 1.3, 1);
+        tracks.print(e.x, e.d, e.a, 0.15, 0.24, 0.6, 0.4);
+        break;
+      }
+      case 'wolfHit': audio.yelp(); break;
+      case 'packClear': say('Wolf Pack Clear!', e.over ? 850 : 550, e.over ? 'Right over the pack' : `${hud.unit.near(e.close)} away`, 'big'); break;
       case 'avalanche': audio.crack(); setTimeout(() => audio.alarm(), 500); shake(0.9); lookFor = 1.7; rider.safe = Math.max(rider.safe, 1.3); note('Avalanche', 'Tuck and run', 'alert'); break;
       case 'avalancheOver': say('Airborne over the avalanche', 800, '', 'big'); break;
       case 'buried': frost = 1.4; audio.puff(2, 300, 2.2); break;
@@ -446,6 +459,8 @@ function boot() {
     const y = hazards.yeti, d = rider.d;
     const bodies = [{ key: 'rider', builder: body.update(rider, time), origin: rider.pos, show: true, white: rider.white }];
     if (y) bodies.push({ key: 'yeti', builder: y.build(), origin: y.pos, show: true, shells: 14 });
+    const pack = hazards.pack;
+    if (pack?.running) bodies.push({ key: 'wolves', builder: pack.build(), origin: pack.pos, show: true, shells: 10 });
     const pal = weather(d, light, place.light), now = performance.now(), dt = clamp((now - drawn) / 1000, 0, 0.1);
     drawn = now;
     pal.snow = Math.max(pal.snow, 0.34 * zen.level); // always a little falling snow in the quiet moments

@@ -4,7 +4,7 @@ import { Autopilot } from './autopilot.js';
 import { BodyMesh } from './body.js';
 import { rand } from './math.js';
 
-const QUIET = { sleds: [], yeti: null, avalanche: null };
+const QUIET = { sleds: [], yeti: null, pack: null, avalanche: null };
 const JACKETS = [[0.85, 0.42, 0.02], [0.10, 0.45, 0.12], [0.30, 0.10, 0.55], [0.04, 0.22, 0.62]];
 
 export class Skiers {

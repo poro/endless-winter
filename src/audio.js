@@ -165,6 +165,36 @@ export class Audio {
     [[420, 900, 380, 3], [1000, 1700, 850, 4]].forEach(([a, b, d, q]) => { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.linearRampToValueAtTime(b, t + 0.35); f.frequency.linearRampToValueAtTime(d, t + L); drive.connect(f).connect(out); });
     out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.85 * power, t + 0.12); out.gain.setValueAtTime(0.85 * power, t + 0.75); out.gain.exponentialRampToValueAtTime(0.001, t + L);
     out.connect(this.master);
+    this.puff(0.45 * power, 3400, 1.5, 1.6); // icy breath over the top
+  }
+  /** Far away in the trees: one wolf rises, holds and falls, another answers, and the valley repeats them. side: -1 left, 1 right. */
+  howl(side = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + 0.03, out = c.createGain(), far = c.createBiquadFilter(), pan = c.createStereoPanner?.() ?? c.createGain(), echo = c.createDelay(1), back = c.createGain(), dull = c.createBiquadFilter();
+    out.gain.value = 0.8; far.type = 'lowpass'; far.frequency.value = 1500; if (pan.pan) pan.pan.value = clamp(side, -1, 1) * 0.55;
+    echo.delayTime.value = 0.37; back.gain.value = 0.46; dull.type = 'lowpass'; dull.frequency.value = 950;
+    far.connect(pan).connect(out).connect(this.master);
+    far.connect(echo); echo.connect(dull).connect(back).connect(echo); dull.connect(out);
+    const voice = (at, f, len, a) => {
+      const g = c.createGain(), lfo = c.createOscillator(), wide = c.createGain();
+      const glide = (p, k) => { p.setValueAtTime(f * 0.62 * k, at); p.exponentialRampToValueAtTime(f * k, at + len * 0.24); p.linearRampToValueAtTime(f * 1.04 * k, at + len * 0.55); p.exponentialRampToValueAtTime(f * 0.70 * k, at + len); };
+      lfo.frequency.value = rand(4.6, 5.6); wide.gain.setValueAtTime(0, at); wide.gain.linearRampToValueAtTime(26, at + len * 0.6); lfo.connect(wide); lfo.start(at); lfo.stop(at + len); // cents
+      for (const [k, type, v] of [[1, 'sine', 1], [2, 'sine', 0.20], [1.004, 'triangle', 0.25]]) { const o = c.createOscillator(), og = c.createGain(); o.type = type; glide(o.frequency, k); wide.connect(o.detune); og.gain.value = v; o.connect(og).connect(g); o.start(at); o.stop(at + len + 0.05); }
+      // Breath that follows the note.
+      const n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain(); n.buffer = this.white; nf.type = 'bandpass'; nf.Q.value = 7; glide(nf.frequency, 1); ng.gain.value = 0.35; n.connect(nf).connect(ng).connect(g); n.start(at, 0, len);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(a, at + len * 0.28); g.gain.setValueAtTime(a, at + len * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      g.connect(far);
+      return n;
+    };
+    voice(t, rand(500, 545), 2.7, 0.085);
+    // The echo is a loop, so take it apart once it has died away.
+    voice(t + 1.15, rand(610, 670), 2.5, 0.05).onended = () => setTimeout(() => { for (const n of [far, pan, echo, dull, back, out]) n.disconnect(); }, 5000);
+  }
+  /** A tripped wolf complains, and runs on. */
+  yelp() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    [0, 0.17].forEach((at, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(820 - i * 130, t + at); o.frequency.exponentialRampToValueAtTime(430 - i * 60, t + at + 0.13); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(0.13, t + at + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + at + 0.14); o.connect(g).connect(this.master); o.start(t + at); o.stop(t + at + 0.16); });
   }
   burp() { if (!this.ctx) return; const t = this.ctx.currentTime; for (let i = 0; i < 16; i++) this.note(78 - i * 1.6 + rand(-6, 6), t + i * 0.036, 0.16, 0.06, 'sawtooth'); }
   /** A short noise burst through a high-pass: sticks on a cymbal, or a snare. */
