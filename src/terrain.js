@@ -18,6 +18,7 @@ export class Terrain {
     for (let s = step, u = xs.at(-1); u < 330;) { s *= 1.13; u += s; xs.push(u); }
     this.cols = [...xs.slice(1).reverse().map((u) => -u), ...xs];
     this.step = step;
+    this.back = 2; // chunks kept uphill of the rider; more while looking up from a chair
     this.mid = xs.length - 1;
     this.index = gridIndex(this.rows, this.cols.length);
     this.live = new Map();
@@ -114,7 +115,7 @@ export class Terrain {
 
   /** Keep the window around distance d filled. budget: milliseconds this frame. */
   update(d, budget = 3) {
-    const a = Math.floor(d / SEG) - 2, b = a + 2 + this.ahead, end = performance.now() + budget;
+    const a = Math.floor(d / SEG) - this.back, b = a + this.back + this.ahead, end = performance.now() + budget;
     for (const c of [...this.live.values()]) if (c.i < a || c.i > b) this.free(c);
     if (this.job && (this.job.i < a || this.job.i > b)) this.job = null;
     do {

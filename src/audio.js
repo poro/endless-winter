@@ -2,6 +2,8 @@
 import { clamp, rand } from './math.js';
 
 const SCALE = [0, 2, 4, 7, 9], CHORDS = [[0, 7, 16, 23], [-4, 8, 12, 19], [-7, 5, 12, 21], [-5, 7, 14, 23]];
+// Slow open chords for the chairlift: Dmaj9, Bm9, Gmaj9, A6/9.
+const ZEN = [[-12, 7, 11, 14, 16], [-15, 4, 12, 16, 23], [-19, 5, 9, 16, 19], [-17, 7, 11, 16, 21]];
 
 export class Audio {
   constructor() { this.muted = false; this.ctx = null; this.bar = 0; this.barAt = 0; }
@@ -53,17 +55,47 @@ export class Audio {
     this.music = c.createGain(); this.music.gain.value = 0;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 760; lp.connect(this.music).connect(this.master);
     this.pad = CHORDS[0].map((n, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = i ? 'triangle' : 'sine'; o.detune.value = rand(-7, 7); g.gain.value = i ? 0.20 : 0.34; o.frequency.value = this.hz(n); o.connect(g).connect(lp); o.start(); return o; });
+    this.startZen(layer, c);
     this.setMuted(this.muted);
+  }
+  /** Lift rides and rests have their own quiet mix: valley wind, rope hum and slow chords. */
+  startZen(layer, c) {
+    const bus = (this.zen = c.createGain()), lp = c.createBiquadFilter();
+    bus.gain.value = 0; bus.connect(this.master);
+    this.air = layer(this.brown, 'lowpass', 420, 0.2);
+    this.hum = c.createGain(); this.hum.gain.value = 0;
+    [55, 110.4, 165.2].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = 0.5 / (i + 1); o.connect(g).connect(this.hum); o.start(); });
+    this.hum.connect(bus);
+    lp.type = 'lowpass'; lp.frequency.value = 900; lp.connect(bus);
+    this.zenPad = ZEN[0].map((n, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = i > 2 ? 'sine' : 'triangle'; o.detune.value = rand(-6, 6); g.gain.value = 0.11 / (1 + i * 0.25); o.frequency.value = this.hz(n); o.connect(g).connect(lp); o.start(); return o; });
+    this.zenAt = 0; this.zenBar = 0;
+  }
+  /** Four soft knocks as the chair's grip rolls over a tower. */
+  clack() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) { this.note(196 - i * 9, t + i * 0.15, 0.055, 0.12, 'triangle', this.zen); this.note(880 - i * 30, t + i * 0.15, 0.012, 0.05, 'triangle', this.zen); }
   }
   hz(semi) { return 146.83 * Math.pow(2, semi / 12); }
 
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.08); }
 
-  update(r, hz, time) {
+  /** calm: 0 riding, 1 in the quiet mix. lift: 1 while on a chair. */
+  update(r, hz, time, calm = 0, lift = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.09), sp = clamp(r.speed / 34), air = r.state === 'air', ride = r.state === 'ride' ? 1 : 0;
     const gust = 0.85 + 0.15 * Math.sin(time * 0.9) * Math.sin(time * 0.37);
-    set(this.wind.g.gain, (0.10 + 0.75 * sp * sp + (air ? 0.12 : 0)) * gust);
+    set(this.wind.g.gain, (0.10 + 0.75 * sp * sp + (air ? 0.12 : 0)) * gust * (1 - 0.8 * calm));
+    set(this.zen.gain, calm);
+    set(this.air.g.gain, calm * (0.20 + 0.09 * Math.sin(time * 0.43) + 0.05 * Math.sin(time * 1.1)));
+    set(this.air.f.frequency, 380 + 170 * Math.sin(time * 0.29));
+    set(this.hum.gain, lift * (0.030 + 0.008 * Math.sin(time * 2.1)));
+    if (calm > 0.05 && t > this.zenAt) {
+      this.zenAt = t + 8.5;
+      const ch = ZEN[this.zenBar++ % ZEN.length];
+      this.zenPad.forEach((o, i) => o.frequency.setTargetAtTime(this.hz(ch[i]), t, 1.1));
+      for (let i = 0; i < 4; i++) if (Math.random() < 0.6) this.note(this.hz(ch[2 + (i % 3)] + 12), t + 1 + i * 1.8 + rand(0, 0.5), 0.022, 3.6, 'sine', this.zen);
+    }
     set(this.wind.f.frequency, 240 + 620 * sp + (air ? 160 : 0));
     set(this.whistle.g.gain, 0.05 * sp * sp * sp * gust);
     set(this.whistle.f.frequency, 800 + 900 * sp + 120 * Math.sin(time * 1.7));
@@ -86,19 +118,19 @@ export class Audio {
       for (const [o, k] of this.engineO) set(o.frequency, f * k);
       set(this.engineF.frequency, 500 + 1500 * clamp(1 - q / 50));
     }
-    set(this.music.gain, 0.075 * (1 - near * 0.8) * (r.state === 'wipe' ? 0.3 : 1));
+    set(this.music.gain, 0.075 * (1 - near * 0.8) * (r.state === 'wipe' ? 0.3 : 1) * (1 - calm));
     if (t > this.barAt) {
       this.barAt = t + 5.2;
       const ch = CHORDS[this.bar++ % CHORDS.length];
       this.pad.forEach((o, i) => o.frequency.setTargetAtTime(this.hz(ch[i]), t, 0.35));
-      for (let i = 0; i < 7; i++) if (Math.random() < 0.55) this.note(this.hz(24 + ch[1 + (i % 3)] % 12 + (Math.random() < 0.3 ? 12 : 0)), t + 0.2 + i * 0.65, 0.028, 1.6);
+      if (calm < 0.5) for (let i = 0; i < 7; i++) if (Math.random() < 0.55) this.note(this.hz(24 + ch[1 + (i % 3)] % 12 + (Math.random() < 0.3 ? 12 : 0)), t + 0.2 + i * 0.65, 0.028, 1.6);
     }
   }
-  note(f, t, a, len, type = 'sine') {
+  note(f, t, a, len, type = 'sine', out = this.master) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.value = f;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0004, t + len);
-    o.connect(g).connect(this.master); o.start(t); o.stop(t + len + 0.05);
+    o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.05);
   }
   puff(power = 1, freq = 900, len = 0.5, q = 0.5) {
     if (!this.ctx) return;

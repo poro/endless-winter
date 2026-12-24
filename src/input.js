@@ -7,8 +7,9 @@ const GRAB = ['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'], DIGIT = ['Digit1'
 export class Input {
   constructor(el, on) {
     this.held = new Set(); this.btn = new Set(); this.jumpAt = -1; this.drag = null; this.nextGrab = 0;
+    this.scenic = null; // while set, dragging looks around: { dx, dy } in pixels
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, [role="dialog"]')) return;
       if (KEYS[e.code] || e.code === 'Space') e.preventDefault();
       if (e.repeat) return;
       this.held.add(e.code);
@@ -21,14 +22,21 @@ export class Input {
     el.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       on.press();
+      if (this.drag && this.drag.id !== e.pointerId && this.scenic) return;
       if (this.drag && this.drag.id !== e.pointerId) { this.jump(); return; }
       el.setPointerCapture?.(e.pointerId);
-      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), far: 0, y0: e.clientY, ty: performance.now() };
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), far: 0, x0: e.clientX, sy: e.clientY, y0: e.clientY, ty: performance.now() };
     });
     el.addEventListener('pointermove', (e) => {
       const g = this.drag;
       if (!g || g.id !== e.pointerId) return;
       const r = clamp(Math.min(innerWidth, innerHeight) * 0.15, 46, 110), now = performance.now();
+      if (this.scenic) {
+        this.scenic.dx += e.clientX - g.x; this.scenic.dy += e.clientY - g.y;
+        g.far = Math.max(g.far, Math.hypot(e.clientX - g.x0, e.clientY - g.sy) / r);
+        g.x = e.clientX; g.y = e.clientY;
+        return;
+      }
       if (now - g.ty > 170) { g.ty = now; g.y0 = e.clientY; }
       if (g.y0 - e.clientY > r * 0.62) { this.jump(); g.y0 = e.clientY; g.y = e.clientY; g.ty = now; } // swipe up
       g.dx = (e.clientX - g.x) / r; g.dy = (e.clientY - g.y) / r;
@@ -55,6 +63,9 @@ export class Input {
   release() { this.held.clear(); this.btn.clear(); this.drag = null; }
   jump() { this.jumpAt = performance.now(); }
   consumeJump() { this.jumpAt = -1; }
+  get jumped() { return this.jumpAt >= 0 && performance.now() - this.jumpAt < 150; }
+  /** Turn look-around dragging on or off. */
+  look(on) { if (!!this.scenic === on) return; this.scenic = on ? { dx: 0, dy: 0 } : null; this.drag = null; }
 
   read(air) {
     const on = (a) => [...this.held].some((k) => KEYS[k] === a), g = this.drag;

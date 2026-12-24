@@ -8,6 +8,13 @@ export class Hazards {
   constructor(world, rider, emit) { this.world = world; this.rider = rider; this.emit = emit; this.clear(); }
   clear() { this.yeti = null; this.sleds = []; this.avalanche = null; this.next = { sled: 11, yeti: 27, avalanche: 48 }; this.count = { sled: 0, yeti: 0, avalanche: 0 }; this.only = null; }
 
+  /** Someone is boarding a lift: call everything off and leave a grace period for the way back down. */
+  calm() {
+    this.yeti = null; this.sleds = [];
+    if (this.avalanche) { this.avalanche.state = 'fade'; this.avalanche.told = true; }
+    if (!this.only) for (const k in this.next) this.next[k] = Math.max(this.next[k], 9);
+  }
+
   spawn(kind, sub) {
     const r = this.rider, w = this.world;
     this.count[kind]++;

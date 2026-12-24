@@ -2,7 +2,7 @@
 
 Snowboard or ski down a mountain that never ends. Throw tricks off kickers, cliffs, rails and logs while avalanches, snowmobiles and Bigfoot try to end your run.
 
-No engine, no libraries, no asset files, no network requests. Everything is generated in code: WebGL2/GLSL for the picture, Web Audio for the sound, plain ES modules for the rest.
+No engine, no libraries, no asset files. The game makes no network requests unless you turn multiplayer on. Everything is generated in code: WebGL2/GLSL for the picture, Web Audio for the sound, plain ES modules for the rest.
 
 ## Run it
 
@@ -35,10 +35,35 @@ Pick on the start screen, or press **M** at any time.
 | Space | Jump | |
 | Q / E | | Cork left / right |
 | J K L U I O (or 1 to 6) | | Grabs |
+| L | Ride the chairlift | Grab |
+| Z | Rest and take in the view | |
 
 **M** switch ride, **R** restart, **P** or **Esc** pause, **C** look back, **N** sound, **H** hide HUD.
 
-**Touch or mouse:** drag sideways to carve or spin, swipe up or tap to jump, drag up or down in the air to flip. Touch screens also get Tuck, Grab and Jump buttons.
+**Touch or mouse:** drag sideways to carve or spin, swipe up or tap to jump, drag up or down in the air to flip. Touch screens also get Tuck, Grab and Jump buttons, and **Ride lift** is always at hand.
+
+**L does two jobs.** On the snow it calls the lift; in the air it is still the third grab. The lift waits about a sixth of a second first, so pressing L just before a take-off gives you the grab.
+
+## Chairlifts and quiet moments
+
+- **Ride the lift:** press **L**, tap **Ride lift**, or ski into a glowing loading zone. Each lift has one near its base and one half way up. The next chair comes down on a winch, picks you up and climbs to the top terminal. If no lift is close, the snow closes in for a moment and opens again beside the nearest one.
+- **On the chair:** drag to look around. **Space**, a tap or **Drop In** hops off at any point. Nothing can hurt you up there, and your combo waits.
+- **At the top:** you get a few seconds of view, then the run goes on. Space or a tap starts it sooner.
+- **Rest anywhere:** press **Z** on the snow to stop and watch the snow fall. **Z**, **Space** or a tap rides on.
+
+Wolf Creek uses its real lift names. Each lift climbs its own sector. Endless Peak has the Backcountry Lifts.
+
+## Multiplayer
+
+Turn it on from the start screen or the **Multiplayer** button. It is off by default.
+
+- With no code you join the public room for your mountain. **New private room** makes a code; **Copy invite link** gives you a URL that brings friends to the same room and mountain.
+- Pick a name and a jacket colour. The browser remembers both.
+- Other riders appear in 3D with their tricks, tracks, spray and chairs. You cannot collide with them. Hazards are your own.
+- A small badge shows how many riders are in the room and the top scores.
+- If the relay cannot be reached, you keep riding and the game retries in the background.
+
+Riders share a room, not a starting line, so you only see each other when you are on the same stretch of the same mountain. The relay lives in [`worker/`](worker/README.md).
 
 ## Tricks
 
@@ -85,6 +110,8 @@ To add a mountain, add an entry to `src/mountains.js` (zones, light, backdrop, u
 | `?force=avalanche` | Send only one hazard, often: `avalanche`, `snowmobile`, `bigfoot` |
 | `?seed=42` | A different mountain |
 | `?quality=0.5` | Lower the rendering quality |
+| `?room=CODE` | Turn multiplayer on and join this room |
+| `?mp=wss://...` | Use another relay |
 
 Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 
@@ -97,4 +124,15 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 - `src/hazards.js`, `src/avalanche.js`, `src/sled.js`, `src/yeti.js`: things that chase you
 - `src/renderer.js`, `src/shaders/`: WebGL2 renderer
 - `src/audio.js`: synthesised sound
+- `src/zen.js`, `src/lifts.js`: lift rides, rests, chairs and ropes
+- `src/skiers.js`: the people you watch from the chair
+- `src/multiplayer.js`, `src/ghosts.js`: connection and room panel, other riders
+- `worker/`: the multiplayer relay, a Cloudflare Worker
 - `src/autopilot.js`: the demo rider
+
+## Console
+
+`window.__EW` is a playground, also used by automated checks. Besides the game objects it has:
+
+- `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, trick, visible), `enable()`, `disable()`, `join(code)`
+- `__EW.zen`: `state` (`ride`, `boarding`, `lift`, `unloading`, `rest`), `liftName`, `progress` (0 base to 1 top), `altitude`, `startLift()`, `dropIn()`, `startRest()`

@@ -13,6 +13,7 @@
 <body data-mode="snowboard">
   <canvas id="view" aria-label="Endless Winter game view"></canvas>
 
+  <div id="tags" aria-hidden="true"></div>
   <div id="hud">
     <div class="stat left">
       <div><span id="speed" class="num">0</span> <small id="unit">km/h</small></div>
@@ -43,7 +44,17 @@
     <div id="live" aria-live="off"></div>
   </div>
 
+  <button id="riders" aria-label="Riders on this mountain"><span id="riders-n"></span><ol id="riders-top"></ol></button>
+  <div id="zenbar">
+    <p><span id="zen-verb"></span> <b id="zen-name"></b> <span id="zen-alt"></span> <span id="zen-hint"></span></p>
+    <button id="dropin" class="main">Drop In</button>
+    <div class="track"><i id="zen-bar"></i></div>
+  </div>
+  <div id="veil"></div>
+
   <div id="tools">
+    <button id="lift">Ride lift</button>
+    <button id="mp-open">Multiplayer</button>
     <button id="mode" aria-label="Switch between snowboard and skis">Snowboard</button>
     <button id="pause">Pause</button>
     <button id="mute" aria-pressed="false">Sound on</button>
@@ -84,6 +95,12 @@
         <b>Wolf Creek</b><span>11,904 ft · Colorado · Real Slopes &amp; Lifts</span>
       </button>
     </div>
+    <div class="pick together">
+      <button id="mp-title" aria-pressed="false" aria-haspopup="dialog">
+        <svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="21" cy="11" r="6"/><circle cx="43" cy="11" r="6"/><path d="M9 34c0-9 5-14 12-14s12 5 12 14zM35 34c0-5-1-9-4-12 3-2 7-3 12-2 7 0 12 5 12 14z"/></svg>
+        <b>Multiplayer</b><span id="mp-title-state">Off · ride solo</span>
+      </button>
+    </div>
     </div>
     <dl class="keys">
       <div><dt>A&ensp;D</dt><dd>Carve, spin in the air</dd></div>
@@ -91,6 +108,7 @@
       <div><dt>Space</dt><dd>Jump</dd></div>
       <div><dt>Q&ensp;E</dt><dd>Cork left or right in the air</dd></div>
       <div><dt>J&thinsp;K&thinsp;L&thinsp;U&thinsp;I&thinsp;O</dt><dd class="for-board">Indy, Melon, Mute, Method, Stalefish, Tail grab</dd><dd class="for-ski">Mute, Safety, Japan, Daffy, Spread eagle, Tail grab</dd></div>
+      <div><dt>L&ensp;Z</dt><dd>On the snow: ride the chairlift, rest and take in the view</dd></div>
       <div><dt>M&ensp;R&ensp;P</dt><dd>Switch ride, restart, pause</dd></div>
       <div><dt>C&ensp;N&ensp;H</dt><dd>Look back, sound, hide HUD</dd></div>
     </dl>
@@ -98,10 +116,25 @@
       <div><dt>Drag sideways</dt><dd>Carve, spin in the air</dd></div>
       <div><dt>Swipe up or tap</dt><dd>Jump</dd></div>
       <div><dt>Drag up / down in the air</dt><dd>Frontflip / backflip</dd></div>
-      <div><dt>Buttons</dt><dd>Tuck, grab, jump</dd></div>
+      <div><dt>Buttons</dt><dd>Tuck, grab, jump, ride the lift</dd></div>
     </dl>
     <button id="go" class="main"><span class="keys">Drop in</span><span class="touch">Drop in</span></button>
   </main>
+  <div id="mp" role="dialog" aria-modal="true" aria-labelledby="mp-h" inert>
+    <div class="sheet">
+      <header><h3 id="mp-h">Ride together</h3><button id="mp-close" type="button">Done</button></header>
+      <button id="mp-toggle" type="button" role="switch" aria-checked="false"><span>Multiplayer</span><i></i></button>
+      <p id="mp-status" role="status"></p>
+      <div class="room"><div><small id="mp-kind"></small><b id="mp-room"></b></div><button id="mp-copy" type="button" class="main">Copy invite link</button></div>
+      <p id="mp-link"></p>
+      <form id="mp-join"><input id="mp-code" aria-label="Room code" placeholder="Room code" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form>
+      <div class="row"><button id="mp-new" type="button">New private room</button><button id="mp-public" type="button" hidden>Back to public room</button></div>
+      <label for="mp-name">Your name</label>
+      <input id="mp-name" maxlength="16" autocomplete="off" spellcheck="false">
+      <label id="mp-colors-l">Jacket</label>
+      <div id="mp-colors" role="group" aria-labelledby="mp-colors-l"></div>
+    </div>
+  </div>
   <div id="load"><span>Raising the mountain</span><div class="track"><i id="bar"></i></div></div>
   <noscript>Endless Winter needs JavaScript and WebGL2.</noscript>
 </body>

@@ -13,6 +13,53 @@ const SKIN = [0.62, 0.34, 0.22];
 /** Joints and board frames for the current rider state. */
 export function pose(r, time) {
   if (r.state === 'wipe' && r.rag) return limp(r);
+  if (r.seatK >= 1) return seated(r, time);
+  const j = upright(r, time);
+  return r.seatK > 0 ? blend(j, seated(r, time), r.seatK) : j;
+}
+/** The way someone on a chair faces: along their skis, but across a snowboard. */
+export const facing = (r) => (r.mode === 'ski' ? r.F : cross(r.F, r.U));
+
+const isVec = (a) => typeof a[0] === 'number';
+/** Halfway between two poses, joint by joint. */
+function blend(a, b, t) {
+  const o = {};
+  for (const k in a) {
+    if (!a[k] || !b[k]) o[k] = t > 0.5 ? b[k] : a[k];
+    else if (k === 'boards') o[k] = a[k].map((f, i) => { const F = norm(lerp3(f.F, b[k][i].F, t)); return { o: lerp3(f.o, b[k][i].o, t), F, U: flat(lerp3(f.U, b[k][i].U, t), F) }; });
+    else o[k] = isVec(a[k]) ? lerp3(a[k], b[k], t) : a[k].map((v, i) => lerp3(v, b[k][i], t));
+  }
+  for (const k of ['spine', 'front', 'side', 'look', 'headUp']) o[k] = norm(o[k]);
+  return o;
+}
+
+/** Sitting on a chair with hands on the bar and the board or skis hanging. The origin is the cushion. */
+function seated(r, time) {
+  const { U } = r, A = facing(r), R = cross(A, U), ski = r.mode === 'ski', kick = Math.sin(time * 1.5) * 0.05, kick2 = Math.sin(time * 1.9 + 1) * 0.05;
+  const P = (f, s, u) => mad(mad(mul(A, f), R, s), U, u), pelvis = P(-0.03, 0, 0.13), turn = 0.35 * Math.sin(time * 0.31);
+  const spine = norm(mad(U, A, -0.06)), front = flat(A, spine), side = cross(front, spine), neck = mad(pelvis, spine, 0.52 * S), chest = mad(pelvis, spine, 0.30 * S);
+  const sh = [-1, 1].map((k) => mad(mad(neck, spine, -0.075 * S), side, k * 0.185 * S)), w = ski ? 0.13 : 0.25;
+  const foot = [-1, 1].map((k, i) => P(0.50 + (ski ? (i ? kick2 : kick) : kick), k * w, -0.34 + (ski ? 0 : k * kick2 * 0.5)));
+  let boards, toe;
+  if (ski) {
+    boards = foot.map((f, i) => { const a = -0.16 + (i ? kick2 : kick), F = rotate(A, R, a), u = rotate(U, R, a); return { o: mad(mad(f, u, -0.10 * S), F, 0.05), F, U: u }; });
+    toe = boards.map((b) => b.F);
+  } else {
+    const F = norm(sub(foot[0], foot[1])), u = flat(mad(U, A, -0.18), F); // toes a little up
+    boards = [{ o: mad(lerp3(foot[0], foot[1], 0.5), u, -0.105 * S), F, U: u }];
+    toe = [cross(F, u), cross(F, u)];
+  }
+  const hip = [-1, 1].map((k) => mad(mad(pelvis, side, k * 0.095 * S), spine, -0.02)), ha = [P(0.38, -0.27, 0.42), P(0.38, 0.27, 0.42)];
+  const look = norm(add(mul(front, Math.cos(turn)), mul(side, Math.sin(turn)))), headUp = spine, head = mad(mad(neck, headUp, 0.175 * S), look, 0.045);
+  const kn = [], ft = [], el = [], hd = [];
+  for (let i = 0; i < 2; i++) {
+    const l = ik(hip[i], foot[i], THIGH, SHIN, norm(mad(A, U, 0.9))); kn.push(l.joint); ft.push(l.end);
+    const a = ik(sh[i], ha[i], ARM, FORE, norm(mad(mul(spine, -0.8), side, (i ? 1 : -1) * 0.6))); el.push(a.joint); hd.push(a.end);
+  }
+  return { pelvis, chest, neck, head, headUp, look, spine, front, side, sh, el, ha: hd, hip, kn, ft, toe, boards, pole: ski ? [-1, 1].map((k) => norm(mad(mad(mul(U, -1), A, 0.42), R, k * 0.10))) : null };
+}
+
+function upright(r, time) {
   const { F, U } = r, R = cross(F, U), c = r.crouch, g = r.grabK, ski = r.mode === 'ski', o = r.pivot;
   const P = (f, s, u) => mad(mad(mad(o, F, f * S), R, s * S), U, u * S);
   const air = r.state === 'air' ? 1 : 0, wob = Math.sin(time * 2.7), wob2 = Math.sin(time * 3.4 + 1), e = clamp(r.edge, -1, 1), up = [0, 1, 0];
@@ -100,9 +147,17 @@ export class BodyMesh {
     this.board = plank({ L: 0.79, w: 0.145, waist: 0.022, tail: 1, th: 0.012, rise: 0.10, color: boardArt });
     this.ski = plank({ L: 0.86, w: 0.052, waist: 0.012, tail: 0.25, th: 0.012, rise: 0.13, color: skiArt });
   }
+  /** For other people: far away, the pose is refreshed less often than the position. Returns whether the last mesh still stands. */
+  refresh(r, time, dist) {
+    this.age = (this.age ?? 9) + 1;
+    if (this.of === r && this.age < (dist > 90 ? 4 : dist > 35 ? 2 : 1)) return true;
+    this.age = 0; this.of = r;
+    this.update(r, time);
+    return false;
+  }
   /** Fill the builder for this frame. */
   update(r, time) {
-    const b = this.b.clear(), j = pose(r, time), k = KIT[r.mode];
+    const b = this.b.clear(), j = pose(r, time), k = r.jacket ? { ...KIT[r.mode], jacket: r.jacket } : KIT[r.mode];
     this.joints = j;
     if (r.show) dress(b, j, k, r, time);
     const t = r.mode === 'ski' ? this.ski : this.board;

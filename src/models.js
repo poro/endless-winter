@@ -257,8 +257,10 @@ function tower() {
   b.box([0, 2.1, 0], [0.5, 0.34, 0.5], [0.95, 0.55, 0.04], 0.1); // padded collar
   return b;
 }
-function chair() {
-  const b = new Builder(900);
+/** Hangs from the rope at its origin and faces -z. The occupied one has its safety bar down. */
+export const SEAT = 2.57; // from the rope down to the cushion
+function chair(bar) {
+  const b = new Builder(1200);
   b.tube([[0, 0, 0], [0, -0.9, 0.28], [0, -2.05, 0.30]], [0.035, 0.035, 0.035], STEEL, { seg: 6, sub: 2, gloss: 0.5 });
   b.box([0, -2.05, 0.3], [0.95, 0.03, 0.03], STEEL, 0.4);
   b.snow = 1;
@@ -266,6 +268,10 @@ function chair() {
   b.box([0, -2.30, 0.27], [0.92, 0.27, 0.035], [0.06, 0.10, 0.16], 0.3);
   b.snow = 0;
   for (const s of [-1, 1]) b.tube([[s * 0.93, -2.05, 0.3], [s * 0.95, -2.35, -0.1], [s * 0.93, -2.66, 0]], [0.03, 0.03, 0.03], STEEL, { seg: 5, sub: 2 });
+  if (bar) {
+    for (const s of [-1, 1]) b.tube([[s * 0.90, -2.05, 0.28], [s * 0.92, -2.08, -0.12], [s * 0.88, -2.19, -0.42]], [0.022, 0.022, 0.022], STEEL, { seg: 6, sub: 2, gloss: 0.6 });
+    b.tube([[-0.88, -2.19, -0.42], [0.88, -2.19, -0.42]], [0.03, 0.03], [0.95, 0.42, 0.06], { seg: 8, sub: 1, gloss: 0.4 });
+  }
   return b;
 }
 
@@ -310,8 +316,9 @@ function snowmobile() {
 
 /** Kickers, rails and lift cables that must fit the snow, built per chunk relative to its origin. */
 export function buildExtras(world, seg, origin) {
-  // misplacedExtras keeps the first release's sign slip, which draws these far down the hill from where they are ridden.
+  // misplacedExtras keeps the first release's sign slip, which draws kickers and rails far down the hill from where they are ridden.
   const b = new Builder(1500), dz = world.m.misplacedExtras ? origin[2] : -origin[2], P = (x, y, d) => [x - origin[0], y - origin[1], dz - d];
+  const at = (x, y, d) => [x - origin[0], y - origin[1], -origin[2] - d]; // ropes and loading zones always go where the lift is
   for (const f of world.features(seg)) {
     if (f.type === 'kicker') {
       const N = 10, w = f.w / 2;
@@ -356,10 +363,30 @@ export function buildExtras(world, seg, origin) {
   const a = world.props(seg).find((p) => p.type === 'tower'), c = a && world.props(seg + 1).find((p) => p.type === 'tower');
   if (c && a.line === c.line) for (const s of [-1, 1]) {
     const pts = [];
-    for (let k = 0; k <= 6; k++) pts.push(P(...cableAt(world, a, c, s, k / 6)));
+    for (let k = 0; k <= 6; k++) pts.push(at(...cableAt(world, a, c, s, k / 6)));
     b.tube(pts, pts.map(() => 0.035), DARK, { seg: 4, sub: 1, cap: false });
   }
+  for (const p of world.pads(Math.floor((seg * 48 + 24) / world.zlen))) if (Math.floor(p.d / 48) === seg) loadingZone(b, world, p, at);
   return b;
+}
+/** Half the gap between the i-th pair of lanterns. */
+export const lantern = (p, i) => p.r - 0.6 + i * 0.7;
+/** A glowing ring on the snow with arrows pointing uphill and a lamp post on each side. */
+function loadingZone(b, world, p, at) {
+  const glow = [1.0, 0.52, 0.14], N = 40, on = (x, d, up = 0.07) => at(p.x + x, world.height(p.x + x, p.d + d) + up, p.d + d), UP = [0, 1, 0];
+  b.snow = 0; b.special = -5.5;
+  const ring = (r0, r1) => { for (let i = 0; i < N; i++) { const q = [i, i + 1].map((k) => [Math.cos((k / N) * TAU), Math.sin((k / N) * TAU)]); b.quad(on(q[0][0] * r0, q[0][1] * r0), on(q[0][0] * r1, q[0][1] * r1), on(q[1][0] * r1, q[1][1] * r1), on(q[1][0] * r0, q[1][1] * r0), glow, 0.1, UP); } };
+  ring(p.r - 0.45, p.r); ring(p.r - 0.85, p.r - 0.68);
+  for (const d of [1.3, 0.2, -0.9]) for (const s of [-1, 1]) b.quad(on(0, d - 0.55), on(0, d - 0.15), on(s * 1.15, d + 0.75), on(s * 1.15, d + 0.35), glow, 0.1, UP);
+  b.special = 0;
+  for (const s of [-1, 1]) {
+    const x = s * (p.r + 0.5);
+    b.tube([on(x, 0, -0.6), on(x, 0, 3.0)], [0.09, 0.07], mul(WOOD, 0.7), { seg: 7, sub: 1 });
+    b.special = -7; b.ball(on(x, 0, 3.2), 0.22, glow, 0.1, [1, 1.25, 1], 10); b.special = 0;
+    // Lanterns on the snow lead in from up the run.
+    for (let i = 1; i < 4; i++) { b.special = -7; b.ball(on(s * lantern(p, i), -4 * i - 2, 0.28), 0.19, glow, 0.1, [1, 1.2, 1], 8); b.special = 0; b.box(on(s * lantern(p, i), -4 * i - 2, 0.04), [0.16, 0.08, 0.16], mul(WOOD, 0.6)); }
+    b.snow = 2; b.ball(on(x, 0, 3.5), 0.2, [0.9, 0.92, 0.95], 0.05, [1, 0.45, 1], 8); b.snow = 0;
+  }
 }
 /** Point on the haul rope between two towers: [x, y, d]. */
 export function cableAt(world, a, c, side, t) {
@@ -379,7 +406,7 @@ export function staticModels() {
     pineA: [pine(A), pine({ ...A, full: false })], pineB: [pine(B), pine({ ...B, full: false })], pineC: [pine(C), pine({ ...C, full: false })],
     pineX: [pine(X), pine({ ...X, full: false })], pineY: [pine(Y), pine({ ...Y, full: false })],
     sign: one(sign()), lodge: one(lodge()),
-    snag: one(snag()), rockA: one(rock(3)), rockB: one(rock(12)), cabin: one(cabin()), tower: one(tower()), chair: one(chair()), sled: one(snowmobile()),
+    snag: one(snag()), rockA: one(rock(3)), rockB: one(rock(12)), cabin: one(cabin()), tower: one(tower()), chair: one(chair()), seat: one(chair(true)), sled: one(snowmobile()),
   };
 }
 export const isTree = (t) => t[0] === 'p' || t === 'snag';

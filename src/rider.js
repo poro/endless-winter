@@ -34,17 +34,20 @@ export class Rider {
     Object.assign(this, {
       state: 'ride', t: 0, steer: 0, lean: 0, crouch: 0.2, squash: 0, tuck: 0, brake: 0, slip: 0, ice: 0,
       spin: 0, spinV: 0, flip: 0, flipV: 0, tilt: 0, corked: false, airT: 0, ttl: 0, apex: 0, launchY: 0, flipHeld: 0, steerHeld: 0, trickable: false, popped: false,
-      grab: -1, grabK: 0, grabs: {}, stance: 0, fakie: false, fakieT: 0, boost: 0, safe: 2.5, bal: 0, balV: 0, rail: null, railT: 0, grindYaw: 0, rag: null, gear: null, white: 0, show: true,
+      grab: -1, grabK: 0, grabs: {}, stance: 0, fakie: false, fakieT: 0, boost: 0, safe: 2.5, bal: 0, balV: 0, rail: null, railT: 0, grindYaw: 0, rag: null, gear: null, white: 0, show: true, seatK: 0,
     });
     this.n = this.world.normal(x, d);
     this.frame(0);
   }
+  /** On a chair or resting: zen.js moves the rider, and nothing can hurt them. */
+  get calm() { return this.state === 'lift' || this.state === 'rest'; }
   get d() { return -this.pos[2]; }
   get speed() { return len(this.vel); }
   get air() { return this.state === 'air' ? Math.max(0, this.pos[1] - this.world.height(this.pos[0], this.d)) : 0; }
 
   step(h, inp) {
     this.t += h;
+    if (this.calm) { this.safe = 2.5; return; }
     this.safe = Math.max(0, this.safe - h);
     this.boost = Math.max(0, this.boost - h);
     if (this.state === 'ride') this.ride(h, inp);
@@ -303,6 +306,7 @@ export class Rider {
     if (air) this.ttl = this.predict();
     this.squash *= Math.exp(-4.5 * dt);
     this.white *= Math.exp(-0.45 * dt);
+    if (this.calm) return;
     const reach = air ? ss(0.30, 0.02, this.ttl) : 0; // legs extend for the landing
     let c = 0.30 + 0.55 * this.tuck + 0.35 * this.brake + 0.30 * Math.abs(this.steer);
     if (air) c = mix(0.42 + 0.30 * clamp(Math.abs(this.spinV) / 8 + Math.abs(this.flipV) / 6) + 0.45 * this.grabK, 0.15, reach * (1 - this.grabK));

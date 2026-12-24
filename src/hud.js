@@ -60,6 +60,14 @@ export class Hud {
     this.flag('balance', 'on', g);
     if (g) this.style('needle', 'left', `${(50 + r.bal * 46).toFixed(1)}%`);
   }
+  /** The one line left on screen during lift rides and rests, or null. */
+  zen(z) {
+    this.bodyFlag('zen', !!z);
+    if (!z) return;
+    this.set('zen-verb', z.verb); this.set('zen-name', z.name); this.set('zen-alt', z.alt); this.set('zen-hint', z.hint);
+    this.style('zen-bar', 'transform', `scaleX(${z.progress.toFixed(3)})`);
+  }
+  bodyFlag(cls, on) { const k = 'body.' + cls; if (this.cache[k] === on) return; this.cache[k] = on; document.body.classList.toggle(cls, on); }
   live(text) { if (this.cache.live === text) return; this.cache.live = text; $('live').textContent = text; $('live').classList.toggle('on', !!text); }
   /** Avalanche meter: metres between you and the front, or null. */
   danger(gap) {

@@ -86,6 +86,41 @@ export function mulMat(a, b) {
   return o;
 }
 
+// --- Orientation: a frame is a forward and an up vector; quaternions blend them. ---
+export const quat = (F, U) => {
+  const R = cross(F, U), m = [R, U, mul(F, -1)], t = m[0][0] + m[1][1] + m[2][2]; // columns of a rotation matrix
+  let q;
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; q = [(m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s, (m[0][1] - m[1][0]) / s, s / 4]; }
+  else {
+    const i = m[0][0] > m[1][1] && m[0][0] > m[2][2] ? 0 : m[1][1] > m[2][2] ? 1 : 2, j = (i + 1) % 3, k = (i + 2) % 3, s = Math.sqrt(Math.max(1 + m[i][i] - m[j][j] - m[k][k], 1e-9)) * 2;
+    q = [0, 0, 0, (m[j][k] - m[k][j]) / s];
+    q[i] = s / 4; q[j] = (m[i][j] + m[j][i]) / s; q[k] = (m[i][k] + m[k][i]) / s;
+  }
+  return q;
+};
+export const slerp = (a, b, t) => {
+  let c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  const k = c < 0 ? -1 : 1;
+  c = Math.min(c * k, 1);
+  const w = Math.acos(c), s = Math.sin(w), p = s < 1e-3 ? 1 - t : Math.sin((1 - t) * w) / s, q = (s < 1e-3 ? t : Math.sin(t * w) / s) * k;
+  const o = a.map((x, i) => x * p + b[i] * q), l = Math.hypot(...o) || 1;
+  return o.map((x) => x / l);
+};
+/** Forward and up vectors of a quaternion. */
+export const unquat = ([x, y, z, w]) => ({
+  F: [-2 * (x * z + w * y), -2 * (y * z - w * x), -(1 - 2 * (x * x + y * y))],
+  U: [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)],
+});
+/** Yaw (0 is downhill, positive right), pitch (nose up) and roll (lean right) of a frame, and back. */
+export const toEuler = (F, U) => {
+  const yaw = Math.atan2(F[0], -F[2]), pitch = Math.asin(clamp(F[1], -1, 1)), R = [Math.cos(yaw), 0, Math.sin(yaw)];
+  return [yaw, pitch, Math.atan2(dot(U, R), dot(U, cross(R, F)))];
+};
+export const fromEuler = (yaw, pitch, roll) => {
+  const c = Math.cos(pitch), F = [Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c], R = [Math.cos(yaw), 0, Math.sin(yaw)], V = cross(R, F);
+  return { F, U: add(mul(V, Math.cos(roll)), mul(R, Math.sin(roll))) };
+};
+
 /** Two-bone IK: returns the middle joint and the (possibly clamped) end point. */
 export function ik(a, target, l1, l2, bend) {
   const d = sub(target, a);

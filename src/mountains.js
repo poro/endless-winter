@@ -36,7 +36,8 @@ export const MOUNTAINS = {
     id: 'endless-peak', name: 'Endless Peak', subtitle: 'Five wild zones, no bottom',
     lead: 'One mountain, no bottom. Carve it, spin off it, and stay ahead of whatever is coming down behind you.',
     zones: PEAK_ZONES, first: ['bowl', 'glade', 'lifts', 'cliffs', 'chute'], order: 'shuffle', zoneLength: 576,
-    misplacedExtras: true, // delete this line to draw kickers, rails and lift cables where they really are
+    liftName: 'Backcountry Lifts',
+    misplacedExtras: true, // delete this line to draw kickers and rails where they really are
     units: 'metric', sun: norm([-0.56, 0.43, -0.74]), panorama: 'cloudsea', titleAt: 330,
     light: { order: ['gold', 'noon', 'storm', 'noon', 'alpen', 'moon'], length: 1050 },
   },
@@ -72,6 +73,6 @@ export function signTexts(m) {
     for (const r of z.runs || []) out.set(r.name, r.grade);
     if (Array.isArray(z.lift)) for (const l of z.lift) out.set(l, '');
   }
-  if (m.lodgeSign) out.set(m.lodgeSign, '');
+  for (const t of [m.lodgeSign, m.liftName]) if (t) out.set(t, '');
   return [...out];
 }

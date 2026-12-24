@@ -20,6 +20,7 @@ export class World {
     this.nums = Object.keys(Object.values(m.zones)[0]).filter((k) => typeof m.zones[m.first[0]][k] === 'number' && k !== 'stop');
     this.feats = new Map();
     this.propc = new Map();
+    this.linec = new Map();
     this.zk = undefined;
     // Lap mountains have their own gradient per sector: metres dropped before each sector starts.
     this.drops = null;
@@ -194,6 +195,34 @@ export class World {
   /** Two wandering lines through every zone that stay free of trunks and rocks. */
   lane(d, k) { return this.center(d) + Math.min(this.row(d).width, 40) * 1.25 * noise1(d / 95, 60 + k); }
 
+  /** The chairlift that climbs through zone number k, or null. Towers run from the top terminal down to the base. */
+  line(k) {
+    let l = this.linec.get(k);
+    if (l !== undefined) return l;
+    l = null;
+    if (k >= 0 && this.zones[this.zoneType(k)].lift) {
+      const n = this.zlen / SEG, side = this.m.order === 'lap' ? 1 : hash(k, 3) < 0.5 ? -1 : 1, towers = [];
+      for (let j = 0; j < n; j++) { const d = k * this.zlen + j * SEG + 24; towers.push({ x: this.center(d) + side * 21, d }); }
+      l = { k, side, towers, top: towers[0].d, base: towers[n - 1].d, name: liftAt(this.m, k) ?? this.m.liftName };
+    }
+    this.linec.set(k, l);
+    return l;
+  }
+  /** Lift loading zones of a line: one by the base terminal, one half way up. Each sits under the uphill rope, clear of jumps and rails. */
+  pads(k) {
+    const l = this.line(k);
+    if (!l) return [];
+    if (l.pads) return l.pads;
+    l.pads = [];
+    const n = l.towers.length;
+    for (const from of [n - 1.3, Math.floor((n - 1) / 2) + 0.7]) for (let j = 0; j < 14; j++) {
+      const u = from - j * 0.1, i = Math.floor(u), d = l.top + u * SEG, x = mix(l.towers[i].x, l.towers[i + 1].x, u - i) - 2.6, s = Math.floor(d / SEG);
+      const busy = [s - 1, s, s + 1].some((q) => this.features(q).some((f) => (f.type === 'cliff' || Math.abs(f.x - x) < (f.w || 2) / 2 + 6) && d > f.d - 20 && d < f.d + 14 + (f.type === 'rail' ? f.len : 0)));
+      if (!busy) { l.pads.push({ x, d, r: 3.6, line: l }); break; }
+    }
+    return l.pads;
+  }
+
   /** Solid scenery in segment i: { type, x, d, r (hit radius), top, s (scale), yaw, tint }. */
   props(i) {
     let list = this.propc.get(i);
@@ -204,7 +233,14 @@ export class World {
     const d0 = i * SEG, r = rng(i, this.seed + 90), near = [-1, 0, 1].flatMap((k) => this.features(i + k)), home = this.zones[this.zone(d0 + 24)];
     const laneA = [], laneB = [];
     for (let k = 0; k <= 8; k++) { laneA.push(this.lane(d0 + k * 6, 0)); laneB.push(this.lane(d0 + k * 6, 1)); }
+    const zi = Math.floor((d0 + 24) / this.zlen), lap = this.m.order === 'lap', line = this.line(zi), pads = this.pads(zi);
     const free = (x, d, m) => {
+      if (line) {
+        // Nothing grows under the ropes or on a loading zone.
+        const u = clamp((d - line.top) / SEG, 0, line.towers.length - 1.001), k = Math.floor(u);
+        if (Math.abs(x - mix(line.towers[k].x, line.towers[k + 1].x, u - k)) < 4.6 + m) return false;
+        for (const p of pads) if (Math.abs(x - p.x) < 5 + m && d > p.d - 22 && d < p.d + 8) return false;
+      }
       const q = clamp(Math.round((d - d0) / 6), 0, 8);
       if (Math.abs(x - laneA[q]) < 4 + m || Math.abs(x - laneB[q]) < 3 + m || d < 60 && Math.abs(x) < 16) return false;
       for (const f of near) {
@@ -215,10 +251,10 @@ export class World {
       for (const p of list) if (Math.hypot(p.x - x, p.d - d) < p.r + m + 0.6) return false;
       return true;
     };
-    const zi = Math.floor((d0 + 24) / this.zlen), lap = this.m.order === 'lap';
     if (home.lift) {
-      const td = d0 + 24, side = lap ? 1 : hash(Math.floor(d0 / this.zlen), 3) < 0.5 ? -1 : 1, line = liftAt(this.m, zi);
-      list.push({ type: 'tower', x: this.center(td) + side * 21, d: td, r: 0.75, top: 13, s: 1, yaw: 0, tint: 1, line });
+      const td = d0 + 24, side = line.side;
+      list.push({ type: 'tower', x: this.center(td) + side * 21, d: td, r: 0.75, top: 13, s: 1, yaw: 0, tint: 1, line: line.name });
+      for (const p of pads) if (Math.floor(p.d / SEG) === i) list.push({ type: 'sign', x: p.x - side * 6, d: p.d + 1, r: 1.5, top: 3.6, s: 1, yaw: 0, tint: 1, label: line.name, sy: 2.75, sz: 0.09, sw: 2.6 });
       if (home.cabins && i % 3 === 0) {
         const d = d0 + 12 + r() * 20, x = this.center(d) - side * (27 + r() * 7);
         if (free(x, d, 4)) list.push({ type: 'cabin', x, d, r: 4.3, top: 5.5, s: 1, yaw: (r() - 0.5) * 0.9 + side * 0.9, tint: 1 });

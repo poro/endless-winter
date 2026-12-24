@@ -241,6 +241,14 @@ export class Renderer {
     else if (this.avg < 11 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.1); this.cool = 240; }
   }
 
+  /** Where a world point lands on the last drawn frame: { x, y } in 0..1 and its distance, or null behind the lens. */
+  project(p) {
+    const v = this.view;
+    if (!v) return null;
+    const q = [p[0] - v.eye[0], p[1] - v.eye[1], p[2] - v.eye[2]], z = dot(q, v.fwd);
+    return z < 0.3 ? null : { x: 0.5 + dot(q, v.right) / (z * v.tan * v.aspect) / 2, y: 0.5 - dot(q, v.up) / (z * v.tan) / 2, dist: z };
+  }
+
   /** Upload a per-frame Builder and return its mesh. */
   dynamic(key, b) {
     const gl = this.gl;
@@ -281,12 +289,12 @@ export class Renderer {
 
   /** Scenery, sleds and characters; used for both the shadow and the colour pass. */
   drawModels(prog, v, eye, depth) {
-    const gl = this.gl, rel = (p) => [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], at = Math.floor(v.d / SEG);
+    const gl = this.gl, rel = (p) => [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], at = Math.floor(v.d / SEG), back = v.terrain.back - 1;
     set(gl, prog, { uM: IDENT, uClock: v.time % 1000, uSway: 0, uShells: 0, uFade: 5.5, uWhite: 0 });
     for (const c of v.terrain.live.values()) {
-      if (depth && (c.i < at - 1 || c.i > at + 2)) continue;
-      const near = c.i <= at + (this.quality > 0.8 ? 3 : 1), off = rel(c.o);
-      if (c.i < at - 1) continue;
+      if (depth && (c.i < at - Math.min(back, 2) || c.i > at + 2)) continue;
+      const near = c.i <= at + (this.quality > 0.8 ? 3 : 1) && c.i >= at - (this.quality > 0.8 ? 3 : 2), off = rel(c.o);
+      if (c.i < at - back) continue;
       set(gl, prog, { uOff: off });
       for (const g of c.groups) {
         if (!near && !g.tree && g.type[0] === 'r' && c.i > at + 9) continue;
@@ -303,6 +311,7 @@ export class Renderer {
       this.instanced(this.models.chair[0], this.chairInst, 0, v.chairs.n);
     }
     set(gl, prog, { uFade: 0 });
+    for (const s of v.seats) this.single(this.models.seat[0], prog, rel(s.pos), s.matrix);
     for (const s of v.sleds) this.single(this.models.sled[0], prog, rel(s.pos), s.matrix);
     for (const b of v.bodies) {
       if (!b.show) continue;
@@ -324,7 +333,8 @@ export class Renderer {
     const b = cam.basis(time), eye = b.eye, aspect = this.w / this.h;
     const fov = cam.fov * (aspect < 1 ? 1.25 : 1), tan = Math.tan(fov / 2);
     const VP = mulMat(perspective(fov, aspect, 0.15, 3000), viewMatrix(b.right, b.up, b.fwd));
-    for (const o of v.bodies) if (o.show) o.mesh = this.dynamic(o.key, o.builder);
+    this.view = { eye, right: b.right, up: b.up, fwd: b.fwd, tan, aspect };
+    for (const o of v.bodies) if (o.show) o.mesh = o.still && this.dyn.get(o.key) || this.dynamic(o.key, o.builder);
 
     this.stampTracks(tracks, v.focus[0], v.d);
     gl.disable(gl.BLEND);
