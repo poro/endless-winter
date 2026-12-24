@@ -187,6 +187,21 @@ export class Audio {
   }
   /** New gear off the rack. */
   swap() { if (!this.ctx) return; const t = this.ctx.currentTime; this.hiss(t, 0.05, 2600, 0.12); this.note(660, t + 0.03, 0.05, 0.16, 'triangle'); this.note(990, t + 0.09, 0.05, 0.22, 'triangle'); }
+  /** Cha-ching: the drawer, two bells and some coins. */
+  register() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.hiss(t, 0.14, 1900, 0.07); this.hiss(t + 0.10, 0.10, 3200, 0.09);
+    [2093, 2637].forEach((f, i) => { this.note(f, t + 0.13 + i * 0.09, 0.075, 0.9); this.note(f * 2.76, t + 0.13 + i * 0.09, 0.02, 0.4); });
+    for (let i = 0; i < 5; i++) this.note(rand(3200, 5200), t + 0.34 + i * 0.055, 0.014, 0.10, 'triangle');
+  }
+  /** A new level: a rising brass call, a held chord and a little sparkle. */
+  fanfare() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.02;
+    [[392, 0, 0.16], [523.25, 0.13, 0.16], [659.25, 0.26, 0.2], [783.99, 0.40, 1.3], [523.25, 0.40, 1.3], [1046.5, 0.40, 1.5]].forEach(([f, at, len]) => { this.note(f, t + at, 0.055, len, 'triangle'); this.note(f * 1.003, t + at, 0.012, len * 0.7, 'sawtooth'); });
+    [1568, 2093, 2637, 3136].forEach((f, i) => this.note(f, t + 0.55 + i * 0.09, 0.022, 0.7));
+  }
   /** The bell over the shop door. */
   bell() { if (!this.ctx) return; const t = this.ctx.currentTime; [1568, 2093].forEach((f, i) => { this.note(f, t + i * 0.13, 0.06, 1.1); this.note(f * 2.76, t + i * 0.13, 0.018, 0.5); }); }
   /** Bell-like pentatonic pluck that climbs with the combo. */

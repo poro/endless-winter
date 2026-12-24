@@ -34,6 +34,7 @@
       <div id="score" class="num">0</div>
       <div class="sub"><span id="best">Best 0</span> <span id="combo">×1</span></div>
       <div class="track"><i id="combobar"></i></div>
+      <div class="purse"></div><div id="gains" aria-hidden="true"></div>
     </div>
     <div id="danger" role="alert">
       <b>Avalanche</b> <span id="gap"></span>
@@ -124,7 +125,7 @@
       <div><dt>Drag up / down in the air</dt><dd>Frontflip / backflip</dd></div>
       <div><dt>Buttons</dt><dd>Tuck, grab, jump, ride the lift, shop</dd></div>
     </dl>
-    <button id="go" class="main"><span class="keys">Drop in</span><span class="touch">Drop in</span></button>
+    <div class="start"><button id="go" class="main"><span class="keys">Drop in</span><span class="touch">Drop in</span></button><div class="purse"></div></div>
   </main>
   <div id="mp" role="dialog" aria-modal="true" aria-labelledby="mp-h" inert>
     <div class="sheet">
@@ -147,11 +148,13 @@
     <div id="bubble-room" aria-hidden="true"></div>
     <div id="bubble" role="status"><small>Gus</small><p><span id="setup"></span> <b id="punch"></b></p></div>
     <div id="shop-panel">
-      <div class="ride" role="group" aria-label="What you ride">
+      <div class="purse"></div>
+      <div id="shop-ride" class="ride" role="group" aria-label="What you ride">
         <button type="button" data-craft="ski">Skis</button><button type="button" data-craft="snowboard">Snowboard</button>
       </div>
       <div id="shop-tabs" role="group" aria-label="Departments"></div>
       <div id="shop-items"></div>
+      <div id="deal"><p role="status"><b id="deal-name"></b><span id="deal-note"></span></p><button id="deal-yes" type="button" hidden>Sell it</button><button id="deal-go" type="button"></button></div>
       <footer><button id="joke" type="button">Another Dad Joke</button><button id="slopes" type="button" class="main">Hit the Slopes</button></footer>
     </div>
   </div>

@@ -46,6 +46,9 @@ export const QUIPS = {
   board: ['Sideways it is. Your knees will send me a card.', 'That board has never fallen. It has just never been ridden.', 'Great choice. Sitting down in the snow comes free.', 'Ooh, shiny. The trees will see you coming.'],
   outfit: ['Looking sharp! And I sell arrows, so I know sharp.', 'That jacket adds ten percent style and no percent talent.', 'Bold. My eyes will adjust by spring.', 'If you get lost, search and rescue will at least compliment you.'],
   head: ['Now that is using your head.', 'Hat hair is a lifestyle. Welcome.', 'I would wear it, but nobody makes one for a head this full of jokes.', 'Fits like a glove. Which is odd, for a hat.'],
+  buy: ['Sold! No refunds. Okay, sixty-five percent refunds.', 'Cha-ching! That is the sound of my lift pass.', 'Pleasure doing business. Mostly for me.', 'Excellent taste. Terrible haggling.', 'Wear it in good health. Or at least in good snow.'],
+  sell: ['I will trade you. That is just how I roll. Downhill.', 'A trade-in! I would call it used, but you hardly did.', 'Selling gear is a slippery slope. Luckily, that is my address.', 'I will find it a good home. Probably mine.', 'You are parting ways? Bindings can be so hard to break.'],
+  craft: ['Fresh off the press! Careful, the wax is still judging you.', 'One of a kind. Like my jokes, if you do not count the repeats.', 'I built that with my own two hands. And eleven of my thumbs.', 'A custom job! Now everybody will know who fell.'],
 };
 
 const KEY = 'endless-winter.jokes';

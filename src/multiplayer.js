@@ -21,7 +21,7 @@ export function cleanRoom(s) {
 const relayUrl = (s) => { try { const u = new URL(s); return /^wss?:$/.test(u.protocol) ? u.href.replace(/[?#].*$/, '').replace(/\/+$/, '') : RELAY; } catch { return RELAY; } };
 
 export class Multiplayer {
-  /** game: { params, place(), seed, sample(), look(color or null), dye(), tint(), kit(), frozen(bool), max } */
+  /** game: { params, place(), seed, sample(), look(color or null), dye(), tint(), kit(), level(), frozen(bool), max } */
   constructor(game) {
     this.game = game;
     this.url = relayUrl(game.params.get('mp') || RELAY);
@@ -121,7 +121,7 @@ export class Multiplayer {
   send(m) { if (this.connected && this.ws?.readyState === 1 && this.ws.bufferedAmount < 8192) this.ws.send(JSON.stringify(m)); }
   /** Our own state, as compact as it can be while still readable. */
   state(now, still) {
-    const s = this.game.sample(), base = { t: 'state', name: this.name, color: this.tint, g: this.game.kit(), score: Math.round(s.score), m: this.home };
+    const s = this.game.sample(), base = { t: 'state', name: this.name, color: this.tint, g: this.game.kit(), lv: Math.min(this.game.level(), 999), score: Math.round(s.score), m: this.home };
     if (s.lobby) return { ...base, state: 'lobby' };
     const { r } = s, [yaw, pitch, roll] = toEuler(r.F, r.U), k = still ? 0 : s.slow, sit = r.seatK > 0;
     return {
@@ -229,13 +229,13 @@ export class Multiplayer {
     if (!this.on) return;
     $('riders').dataset.live = String(this.connected);
     set($('riders-n'), this.connected ? `${this.ghosts.all.size + 1} on mountain` : 'Reconnecting');
-    const mine = this.game.sample().score, all = [{ name: this.name, color: this.tint, score: mine, me: true }, ...this.riders.filter((g) => g.live !== 'lobby')].sort((a, b) => b.score - a.score).slice(0, 3), list = $('riders-top');
+    const mine = this.game.sample().score, all = [{ name: this.name, color: this.tint, score: mine, lv: this.game.level(), me: true }, ...this.riders.filter((g) => g.live !== 'lobby')].sort((a, b) => b.score - a.score).slice(0, 3), list = $('riders-top');
     if (!this.ghosts.all.size) { list.replaceChildren(); return; }
     while (list.children.length > all.length) list.lastChild.remove();
     all.forEach((g, i) => {
       const li = list.children[i] || list.appendChild(document.createElement('li'));
-      if (!li.firstChild) li.append(document.createElement('i'), document.createElement('span'), document.createElement('b'));
-      li.children[0].style.background = g.color; set(li.children[1], g.name); set(li.children[2], Math.round(g.score).toLocaleString('en-US'));
+      if (!li.firstChild) li.append(...['i', 'em', 'span', 'b'].map((t) => document.createElement(t)));
+      li.children[0].style.background = g.color; set(li.children[1], g.lv ? `Lv ${g.lv}` : ''); set(li.children[2], g.name); set(li.children[3], Math.round(g.score).toLocaleString('en-US'));
       li.classList.toggle('me', !!g.me);
     });
   }

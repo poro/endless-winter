@@ -261,11 +261,16 @@ const HATS = {
 };
 
 /** Skis and boards as local meshes, built once per design. */
-const gearCache = new Map();
+const gearCache = new Map(), customCache = new Map();
 export function gearMesh(kind, id, fine = 0) { // fine: 0 on the slope, 1 in the shop, 2 for the piece on the easel
-  const item = find(kind, id) || (kind === 'ski' ? SKIS : BOARDS)[0], key = kind + item.id + fine;
-  if (!gearCache.has(key)) gearCache.set(key, plank({ ...item.shape, color: item.art, N: [44, 96, 190][fine], M: [14, 24, 60][fine] }));
-  return gearCache.get(key);
+  const item = find(kind, id) || (kind === 'ski' ? SKIS : BOARDS)[0], key = kind + (item.mesh || item.id) + fine, cache = item.custom ? customCache : gearCache;
+  let mesh = cache.get(key);
+  if (mesh && !item.custom) return mesh;
+  mesh ??= plank({ ...item.shape, color: item.art, N: [44, 96, 190][fine], M: [14, 24, 60][fine] });
+  // Customs come and go, so only the ones used lately are kept.
+  cache.delete(key); cache.set(key, mesh);
+  if (item.custom && cache.size > 40) cache.delete(cache.keys().next().value);
+  return mesh;
 }
 /** Add one ski or board to a builder. X, U and F are its right, top and tip directions. */
 export function addGear(b, mesh, o, X, U, F, scale = 1, gloss = 0.72) {

@@ -9,7 +9,34 @@ const LONG = {
 const BADGE = { g: ['●', 'Green'], b: ['■', 'Blue'], k: ['◆', 'Black'], kk: ['◆◆', 'Double black'] };
 
 export class Hud {
-  constructor() { this.cache = {}; this.visible = true; this.unit = LONG.metric; }
+  constructor() {
+    this.cache = {}; this.visible = true; this.unit = LONG.metric;
+    // Level, XP bar and points: the same strip on the title screen, on the run and in the shop.
+    this.purses = [...document.querySelectorAll('.purse')].map((el) => {
+      const [lv, rank, track, bar, pts] = ['b', 'span', 'div', 'i', 'b'].map((t) => document.createElement(t));
+      lv.className = 'lv'; rank.className = 'rank'; track.className = 'track'; pts.className = 'pts'; track.append(bar); el.append(lv, rank, track, pts);
+      return { el, lv, rank, bar, pts };
+    });
+  }
+  progress(p) {
+    const now = [`Lv ${p.level}`, p.rank, p.part.toFixed(3), `${fmt(p.points)} Pts`].join('|');
+    if (this.cache.progress === now) return;
+    this.cache.progress = now;
+    for (const e of this.purses) {
+      e.lv.textContent = `Lv ${p.level}`; e.rank.textContent = p.rank; e.pts.textContent = `${fmt(p.points)} Pts`;
+      e.bar.style.transform = `scaleX(${p.part.toFixed(3)})`; e.el.title = `${fmt(p.xp)} XP. ${fmt(Math.max(0, p.at.next - p.xp))} to level ${p.level + 1}`;
+    }
+  }
+  /** "+N Pts" beside the balance. Earnings close together share one. */
+  earned(n) {
+    this.gain = (this.gain || 0) + n;
+    this.gainAt ??= setTimeout(() => {
+      const el = document.createElement('span');
+      el.className = 'gain'; el.textContent = `+${fmt(this.gain)} Pts`; this.gain = 0; this.gainAt = null;
+      $('gains').replaceChildren(el);
+      setTimeout(() => el.remove(), 1500);
+    }, 350);
+  }
   /** Units, lead text, selector state and the mini trail map for a mountain. */
   place(m) {
     this.unit = LONG[m.units];
@@ -84,6 +111,6 @@ export class Hud {
     el.append(a, b);
     box.append(el);
     while (box.children.length > 4) box.firstChild.remove();
-    setTimeout(() => el.remove(), tone === 'bad' || tone === 'alert' ? 2600 : 1900);
+    setTimeout(() => el.remove(), tone === 'level' ? 3400 : tone === 'bad' || tone === 'alert' ? 2600 : 1900);
   }
 }

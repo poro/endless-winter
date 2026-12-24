@@ -13,7 +13,7 @@ const cubic = (a, va, b, vb, T, s) => { const q = s * s, c = q * s; return (2 * 
 export function seatAt(pos, U, A) { return { pos: mad(pos, U, SEAT), matrix: frameMatrix(cross(A, U), U, A) }; }
 
 export class Zen {
-  /** on: board(line), rest(line or null), ride(), clack(), land(p, k), veil(shown), moved(), terrain() (is the snow here built?). */
+  /** on: board(line), rest(line or null), ride(summit: dropping in from the top of a lift), clack(), land(p, k), veil(shown), moved(), terrain() (is the snow here built?). */
   constructor(world, rider, chairs, hazards, cam, input, on) {
     Object.assign(this, { world, rider, chairs, hazards, cam, input, on });
     this.winch = new Builder(200);
@@ -125,6 +125,7 @@ export class Zen {
   }
   /** Hand the rider back to the physics, pointing down the hill. */
   release(speed) {
+    const summit = this.phase === 'rest' && this.vista && speed > 3; // 3: straight onto another chair
     const r = this.rider, F = r.F, turn = Math.atan2(F[0], -F[2]), { pos, crouch, white } = r;
     r.reset(r.d);
     r.pos = pos; r.pos[1] = this.world.ground(pos[0], r.d);
@@ -134,7 +135,7 @@ export class Zen {
     r.frame(0);
     this.phase = 'ride'; this.look = null; this.cool = 5; this.chairs.want = CRUISE;
     this.input.look(false); this.input.consumeJump();
-    this.on.ride();
+    this.on.ride(summit);
   }
 
   /** L was pressed on the snow. A moment's grace: if the rider takes off, it was the start of a grab. */

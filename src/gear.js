@@ -1,5 +1,6 @@
 // Everything you can pick at the Ski & Bow Rack: skis, boards, outfits and headgear, plus saving the choice.
 // Only ids are stored and sent to other riders, so everything that comes in goes through cleanLook().
+// The id of a custom ski or board is its whole design: custom-<uid>-<pattern>-<base>-<accent>-<edge>.
 import { clamp, mix, noise2, ss } from './math.js';
 
 const KEY = 'endless-winter.look';
@@ -98,7 +99,64 @@ export const HEADGEAR = [
   { id: 'trapper', name: 'Bow Season Trapper', note: 'Blaze orange, ears down', icon: '<path d="M12 22c0-9 5-14 12-14s12 5 12 14z" fill="#ff6a13"/><path d="M9 17h30v8H9z" fill="#d8b98a"/><path d="M8 22h8v16H9zM32 22h8l-1 16h-7z" fill="#d8b98a"/><path d="M17 28h14v5H17z" fill="#111"/>' },
 ];
 const LISTS = { ski: SKIS, board: BOARDS, outfit: OUTFITS, head: HEADGEAR };
-export const find = (kind, id) => LISTS[kind].find((g) => g.id === id) || null;
+/** Yours for free, for good. A null outfit is the original kit of the ride you are on, 'default' on its shop card. */
+export const STARTER = { ski: 'classic', board: 'sunset', outfit: null, head: 'mirror' };
+export const find = (kind, id) => LISTS[kind]?.find((g) => g.id === id) || (kind === 'ski' || kind === 'board' ? custom(kind, id) : null);
+
+// --- Custom skis and boards ---
+export const PATTERNS = [['stripes', 'Racing Stripes'], ['peaks', 'Mountain Peaks'], ['chevron', 'Chevron'], ['wave', 'Retro Wave'], ['sunburst', 'Sunburst'], ['camo', 'Camo / Pine']];
+export const BASES = [['Glacier White', '#f4f6f7'], ['Ice Blue', '#8fd8ee'], ['Alpine Blue', '#1f6fd6'], ['Midnight', '#14213d'], ['Pine', '#14532d'], ['Sunset', '#f26a1c'], ['Patrol Red', '#d3141f'], ['Goldenrod', '#f2b21a'], ['Plum', '#5b2a86'], ['Charcoal', '#22262d']];
+export const ACCENTS = [['Snow', '#ffffff'], ['Ink', '#101215'], ['Hot Orange', '#ff7a2f'], ['Neon Pink', '#ff2f9e'], ['Cyan', '#16e0ff'], ['Lime', '#b8ff1f'], ['Sun', '#ffd02e'], ['Red', '#e0202b'], ['Violet', '#7a3cff'], ['Teal', '#12b5a6']];
+export const EDGES = [['Gold', '#d9a520'], ['Chrome', '#c9d2da'], ['Neon Pink', '#ff3fa4'], ['Neon Green', '#4dff5a'], ['Carbon', '#1b1e23'], ['Red', '#e0202b'], ['White', '#ffffff']];
+const blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), WHITE = [0.92, 0.94, 0.96];
+/** One graphic per pattern: (t, x, base, accent, lean), where lean is how far t moves across half a width at 45 degrees. */
+const GRAPHICS = {
+  stripes: (t, x, A, B) => { const k = Math.abs(x); return Math.abs(t - 0.5) < 0.09 ? (Math.abs(t - 0.5) > 0.06 ? B : WHITE) : k > 0.16 && k < 0.46 ? B : k > 0.54 && k < 0.64 ? blend(A, B, 0.5) : A; },
+  peaks: (t, x, A, B) => {
+    const near = -0.12 + 0.62 * tri(x * 0.62 + 0.12) + 0.10 * tri(x * 2.1), far = 0.22 + 0.42 * tri(x * 0.8 + 0.55);
+    if (Math.hypot((t - 0.76) * 5, x + 0.15) < 0.42) return WHITE;                                    // the moon
+    if (t < near) return t > near - 0.17 - 0.09 * tri(x * 3.1) ? WHITE : tri(t * 7 + x * 0.3) > 0.9 ? blend(A, B, 0.45) : B;
+    return t < far ? blend(A, B, 0.42) : A;
+  },
+  chevron: (t, x, A, B, lean) => { const k = saw(t * 2.6 + Math.abs(x) * lean * 2.6); return k < 0.40 ? B : k > 0.50 && k < 0.60 ? blend(A, B, 0.55) : A; },
+  wave: (t, x, A, B) => { const b = x + 0.48 * Math.sin(t * 4.2); return b < -0.42 ? A : b < -0.14 ? B : b < 0.10 ? blend(B, WHITE, 0.6) : b < 0.36 ? blend(A, B, 0.45) : A; },
+  sunburst: (t, x, A, B) => { const y = t + 0.18, X = x * 0.42, r = Math.hypot(y, X); return r < 0.17 ? (r < 0.12 ? WHITE : B) : saw((Math.atan2(X, y) / (Math.PI * 2)) * 14 + 0.25) < 0.5 ? B : A; },
+  camo: (t, x, A, B, lean) => {
+    for (const [at, w] of [[-0.66, 0.72], [0.02, 0.62], [0.5, 0.5]]) { const q = (t - at) / 0.34; if (q > 0 && q < 1 && Math.abs(x) < w * (1 - q) * (0.7 + 0.5 * saw(-q * 3))) return B; }
+    const n = noise2(x * 5 * lean + 4, t * 4.2, 5), m = noise2(x * 8 * lean + 9, t * 6.5 + 3, 8);
+    return n > 0.14 ? blend(A, B, 0.34) : n < -0.18 ? A.map((c) => c * 0.35) : m > 0.2 ? blend(A, WHITE, 0.4) : A;
+  },
+};
+const customArt = ({ pattern, base, accent, edge }, kind) => {
+  const A = linear(base), B = linear(accent), E = linear(edge), G = GRAPHICS[pattern], lean = kind === 'ski' ? 0.22 : 0.42;
+  return (t, x, top) => (Math.abs(x) > 0.86 || Math.abs(t) > 0.965 ? E : top ? G(t, x, A, B, lean) : tri(t * 2.5) > 0.86 ? A : B);
+};
+const HEX = /^#[0-9a-f]{6}$/, CODE = new RegExp(`^custom-([a-z0-9]{1,8})-(${PATTERNS.map(([id]) => id).join('|')})-([0-9a-f]{6})-([0-9a-f]{6})-([0-9a-f]{6})$`);
+export const encodeDesign = (d, uid) => ['custom', uid, d.pattern, ...[d.base, d.accent, d.edge].map((h) => h.slice(1))].join('-');
+/** { pattern, base, accent, edge } out of a custom id, or null. Strict, because ids also come from strangers. */
+export function decodeDesign(id) {
+  const m = typeof id === 'string' && id.length < 64 ? CODE.exec(id) : null;
+  return m && { pattern: m[2], base: '#' + m[3], accent: '#' + m[4], edge: '#' + m[5] };
+}
+export const cleanTitle = (s) => [...String(s ?? '').replace(/[^\p{L}\p{N} _.\-'&!#]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 24).join('').trim();
+/** A valid design, or null. */
+export function cleanDesign(s) {
+  if (!s || typeof s !== 'object') return null;
+  const hex = (v) => (typeof v === 'string' && HEX.test(v.toLowerCase()) ? v.toLowerCase() : null), kind = { ski: 'ski', skis: 'ski', board: 'board', snowboard: 'board' }[s.kind ?? s.craft];
+  const d = { kind, name: cleanTitle(s.name) || (kind === 'ski' ? 'Custom Skis' : 'Custom Snowboard'), base: hex(s.base), accent: hex(s.accent), pattern: PATTERNS.some(([id]) => id === s.pattern) ? s.pattern : null, edge: hex(s.edge) };
+  return Object.values(d).every(Boolean) ? d : null;
+}
+const customs = new Map(); // the last few dozen seen, ours and other riders'
+function custom(kind, id) {
+  const key = kind + id, hit = customs.get(key);
+  if (hit) return hit;
+  const d = decodeDesign(id);
+  if (!d) return null;
+  const item = { id, name: kind === 'ski' ? 'Custom Skis' : 'Custom Snowboard', note: PATTERNS.find(([p]) => p === d.pattern)[1], custom: true, design: d, mesh: Object.values(d).join(), art: customArt(d, kind), shape: kind === 'ski' ? { ...SKI, w: 0.060 } : BOARD };
+  if (customs.size >= 64) customs.delete(customs.keys().next().value);
+  customs.set(key, item);
+  return item;
+}
 
 /** A full, valid look out of anything. outfit null means the original kit of the ride you are on. */
 export function cleanLook(s) {

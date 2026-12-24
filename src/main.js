@@ -13,7 +13,8 @@ import { Zen } from './zen.js';
 import { Skiers } from './skiers.js';
 import { Multiplayer } from './multiplayer.js';
 import { Shop } from './shop.js';
-import { loadLook, saveLook, find } from './gear.js';
+import { Progress, SHELF } from './progression.js';
+import { loadLook, saveLook, find, decodeDesign, PATTERNS } from './gear.js';
 import { Camera } from './camera.js';
 import { Renderer } from './renderer.js';
 import { Input } from './input.js';
@@ -45,22 +46,30 @@ function boot() {
   const body = new BodyMesh(), pilot = new Autopilot(), tracks = new Tracks(), spray = new Spray(quality > 0.8 ? 7000 : 2600), chairs = new Chairs(world);
   const cam = new Camera(), audio = new Audio(), score = new Score(), hud = new Hud();
   const locked = params.has('demo'), stats = { frames: 0, wipes: 0, landed: 0, tricks: [], events: {} };
-  let title = !locked, time = 0, frost = 0, slow = 1, slowFor = 0, lookFor = 0, paused = false, hidden = false, last = performance.now(), ready = false, saveIn = 5, lastD = 0, sector = 0, lapNo = 0, inp = null, light = params.get('light'), menu = false, move = '';
+  let title = !locked, time = 0, frost = 0, slow = 1, slowFor = 0, lookFor = 0, paused = false, hidden = false, last = performance.now(), ready = false, saveIn = 5, lastD = 0, sector = 0, lapNo = 0, paidLap = 0, inp = null, light = params.get('light'), menu = false, move = '';
   // What you picked at the shop. paint: the multiplayer jacket colour while that is on. stay: already seen this shop zone.
   const look = loadLook();
-  let paint = null, stay = false, wear = null, hinted = false;
+  const prog = new Progress(look, {
+    changed: () => { hud.progress(prog); if (shop?.open) shop.show(); },
+    levelUp: (level, rank) => { if (!title) hud.callout('LEVEL UP!', `Lv ${level} · ${rank}`, 'level'); audio.fanfare(); },
+    earned: (n) => hud.earned(n),
+  });
+  let shop = null, paint = null, stay = false, wear = null, hinted = false;
 
   const veil = (on) => document.getElementById('veil').classList.toggle('on', on);
   const zen = new Zen(world, rider, chairs, hazards, cam, null, {
     board: () => { slowFor = lookFor = 0; audio.puff(0.6, 700, 0.8); },
     rest: () => { slowFor = lookFor = 0; },
-    ride: () => { lastD = rider.d; sector = Math.floor(rider.d / world.zlen); lapNo = world.lap(rider.d).n; note('Drop in', '', 'soft'); audio.puff(0.5, 1500, 0.25); },
+    ride: (summit) => { lastD = rider.d; sector = Math.floor(rider.d / world.zlen); lapNo = world.lap(rider.d).n; note('Drop in', summit ? 'Summit bonus' : '', 'soft'); audio.puff(0.5, 1500, 0.25); if (summit && earning() && time > summitAt) { summitAt = time + 45; prog.bonus(60, 80); } },
     clack: () => audio.clack(),
     land: (p, k) => { spray.burst(p, [0, 1.2, -2], Math.round(60 + 240 * k), 2.6, 1, 1.4); tracks.print(p[0], -p[2], 0, 0.75, 1.3, 0.9, 1); audio.land(k * 0.6); },
     veil,
     moved: () => { tracks.clear(); spray.clear(); lastD = rider.d; audio.puff(1, 420, 1.4); },
     terrain: () => { const at = Math.floor(rider.d / SEG); for (let i = at - 2; i <= at + 4; i++) if (!terrain.live.has(i)) return false; return true; },
   });
+  /** Points and XP are for people riding, not for the title screen or the demo. */
+  const earning = () => !title && !locked;
+  let summitAt = 0;
   const skiers = new Skiers(world, quality > 0.8 ? 3 : quality > 0.5 ? 2 : 1);
 
   let startAt = 0;
@@ -79,6 +88,7 @@ function boot() {
     stats.tricks.push(name);
     if (stats.tricks.length > 400) stats.tricks.shift();
     if (title) return;
+    if (earning()) prog.trick(pts);
     hud.callout(name, `${detail ? detail + '  ' : ''}+${pts.toLocaleString('en-US')}`, tone);
     audio.chime(Math.round((score.combo - 1) * 1.4));
   };
@@ -142,12 +152,12 @@ function boot() {
   }
 
   function reset(d = startAt) {
-    score.save(); score.reset();
+    score.save(); score.reset(); prog.save();
     const only = hazards.only;
     zen.clear(); skiers.clear(); veil(false);
     rider.reset(d); hazards.clear(); hazards.only = only; if (only) hazards.next[only] = 2.5;
     pilot.reset(); tracks.clear(); spray.clear();
-    frost = 0; slowFor = lookFor = 0; lastD = rider.d; sector = Math.floor(rider.d / world.zlen); lapNo = world.lap(rider.d).n;
+    frost = 0; slowFor = lookFor = 0; lastD = rider.d; sector = Math.floor(rider.d / world.zlen); lapNo = paidLap = world.lap(rider.d).n;
     terrain.update(rider.d, 70);
     cam.snap(rider, world, { title });
     hud.live(''); hud.danger(null);
@@ -173,7 +183,7 @@ function boot() {
     if (k <= sector) return;
     sector = k;
     const lift = liftAt(place, k);
-    if (n > lapNo) { lapNo = n; note(`Lap ${n + 1}`, `Back on top at ${hud.unit.alt(place.elevation.top)}`, 'big'); }
+    if (n > lapNo) { lapNo = n; if (n > paidLap && earning()) { paidLap = n; prog.bonus(150, 200); } note(`Lap ${n + 1}`, `Back on top at ${hud.unit.alt(place.elevation.top)}`, 'big'); }
     else note(z.name, lift ? `Under the ${/Lift|Chair|Express$/.test(lift) ? lift : lift + ' chair'}` : '', 'soft');
   }
   /** The jacket to draw: the chosen outfit, unless a multiplayer colour was picked after it. null: the original one. */
@@ -227,14 +237,15 @@ function boot() {
   click('go', () => begin()); click('mute', mute); click('hide', () => hud.toggle()); click('mode', () => setMode(other())); click('pause', () => pause(!paused)); click('resume', () => pause(false)); click('restart', () => { pause(false); reset(); });
   click('shop-open', visit); click('shop-title', visit);
   click('lift', () => zen.startLift()); click('dropin', () => zen.dropIn());
-  document.addEventListener('visibilitychange', () => { hidden = document.hidden; last = performance.now(); score.save(); if (audio.ctx && (!paused || shop.open)) hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
+  document.addEventListener('visibilitychange', () => { hidden = document.hidden; last = performance.now(); score.save(); if (prog.dirty) prog.save(); if (audio.ctx && (!paused || shop.open)) hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
+  addEventListener('pagehide', () => { if (prog.dirty) prog.save(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload(); });
 
   // --- The Ski & Bow Rack ---
   function visit() { audio.start(); if (ready && !menu) shop.enter(); }
-  const shop = new Shop({
-    renderer, audio, look, jacket,
-    changed() { saveLook(look); rider.jacket = jacket(); mp.dressed(); },
+  shop = new Shop({
+    renderer, audio, look, prog, jacket,
+    changed() { if (!shop.open) wear = look.craft; saveLook(look); rider.jacket = jacket(); mp.dressed(); },
     /** The slope as it was left, seen k of the way towards the nearest shop door. */
     world(k) {
       const b = cam.basis(time), near = world.shops(Math.floor(rider.d / world.zlen)).find((s) => Math.hypot(s.x - rider.pos[0], s.d - rider.d) < 60);
@@ -274,6 +285,7 @@ function boot() {
     dye: () => { look.dye = true; saveLook(look); rider.jacket = jacket(); },
     tint: () => (look.outfit && !look.dye ? find('outfit', look.outfit).hex[0] : null),
     kit: () => ({ s: look.ski, b: look.board, o: look.outfit, h: look.head }),
+    level: () => prog.level,
     frozen: (on) => { menu = on; input.release(); last = performance.now(); },
     sample: () => ({ lobby: title, r: rider, pos: zen.phase === 'lift' && rider.seatK >= 1 ? zen.seat.pos : rider.pos, slow: paused || menu || hidden || shop.open ? 0 : slow, score: title ? 0 : score.total, trick: move,
       state: zen.phase === 'lift' ? 'lift' : zen.phase === 'unloading' ? 'air' : { wipe: 'bail', caught: 'bail', air: 'air', grind: 'grind', rest: 'rest' }[rider.state] || 'ride' }),
@@ -387,9 +399,10 @@ function boot() {
     rider.animate(dt, inp || idle);
     if (rider.state === 'wipe') score.combo = 1;
     if (zen.active) lastD = rider.d; // the ride up earns nothing, and the way back down counts again
+    if (rider.d > lastD && earning() && ['ride', 'air', 'grind'].includes(rider.state)) prog.ride(Math.min(rider.d - lastD, 3), rider.state === 'ride' ? Math.min(Math.abs(rider.edge), 1) : 0);
     score.distance(rider.d - lastD); lastD = Math.max(lastD, rider.d);
     score.step(dt, zen.active || rider.state === 'air' || rider.state === 'grind');
-    if ((saveIn -= dt) < 0) { saveIn = 5; if (!title) score.save(); }
+    if ((saveIn -= dt) < 0) { saveIn = 5; if (!title) score.save(); if (prog.dirty) prog.save(); }
 
     const a = hazards.avalanche;
     if (a && a.state === 'run') { const near = clamp(1 - a.gap / 70); shake(0.12 + near * 0.5); if (a.gap < 16) frost = Math.max(frost, 0.45 * (1 - a.gap / 16)); }
@@ -475,6 +488,8 @@ function boot() {
     if (place.stops && !zen.active) tour();
   }
 
+  hud.progress(prog);
+
   // Console playground, also used by the automated checks.
   window.__EW = {
     world, rider, hazards, cam, renderer, terrain, score, spray, tracks, pilot, stats, audio, input, draw, tick, reset, begin, setMode, setMountain, MOUNTAINS,
@@ -489,13 +504,26 @@ function boot() {
     /** Multiplayer: the live connection and everyone the relay has told us about. */
     mp: {
       get connected() { return mp.connected; }, get room() { return mp.room; }, get id() { return mp.id; }, get remoteCount() { return mp.ghosts.all.size; },
-      get remotes() { return mp.riders.map((g) => ({ id: g.id, name: g.name, position: g.pos && [...g.pos], state: g.live, craft: g.r.mode, color: g.color, score: g.score, trick: g.trick, look: g.r.look && { ...g.r.look }, visible: !!g.body })); },
+      get remotes() { return mp.riders.map((g) => ({ id: g.id, name: g.name, position: g.pos && [...g.pos], state: g.live, craft: g.r.mode, color: g.color, score: g.score, level: g.lv, trick: g.trick, custom: decodeDesign(g.r.look?.[g.r.mode === 'ski' ? 'ski' : 'board']), look: g.r.look && { ...g.r.look }, visible: !!g.body })); },
       enable: () => mp.enable(), disable: () => mp.disable(), join: (code) => mp.join(code),
     },
     /** The Ski & Bow Rack: open(), close(), choose('ski' | 'board' | 'outfit' | 'head', id), craft('ski' | 'snowboard'), joke(). */
     shop: {
       get open() { return shop.open; }, get phase() { return shop.phase; }, get look() { return { ...look }; }, get jokes() { return shop.told; }, get left() { return shop.deck.left.length; },
       enter: () => { visit(); return shop.open; }, close: () => shop.leave(), choose: (kind, id) => shop.choose(kind, id), craft: (c) => shop.craft(c), joke: () => { shop.tell(); return shop.joke; }, get spots() { const k = Math.floor(rider.d / world.zlen); return [...Array(12)].flatMap((_, i) => world.shops(k + i)); },
+    },
+    /** Progress and the till. Kinds as in shop. buy, sell and craftCustom return { ok, ... } with a reason when ok is false. */
+    prog: {
+      get level() { return prog.level; }, get xp() { return prog.xp; }, get points() { return prog.points; }, get rank() { return prog.rank; }, get next() { return prog.at.next; },
+      get owned() { return prog.owned; }, get customs() { return prog.customs.map((c) => ({ ...c })); }, get trying() { return shop.trying && { ...shop.trying }; }, get view() { return { ...shop.view() }; },
+      SHELF, PATTERNS: PATTERNS.map(([id]) => id),
+      offer: (kind, id) => { const { custom, ...o } = prog.offer(kind, id === 'default' ? null : id); return { ...o, custom: !!custom }; },
+      grant: (pts, xp) => prog.grant(pts, xp), buy: (kind, id) => shop.buy(kind, id), sell: (kind, id) => shop.sell(kind, id),
+      craftCustom: (design) => shop.build({ ...shop.designer.draft, ...(design?.craft && !design.kind ? { kind: design.craft } : {}), ...design }),
+      /** Only inside the shop. */
+      tryOn: (kind, id) => shop.phase === 'room' && shop.tryOn(kind, id),
+      equip: (kind, id) => prog.owns(kind, id === 'default' ? null : id) && (shop.choose(kind, id) || true),
+      tab: (kind) => shop.turn(kind),
     },
     /** Lift rides and rests. startLift and startRest leave the title screen first if need be. */
     zen: {

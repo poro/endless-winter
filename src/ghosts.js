@@ -16,7 +16,7 @@ export const cleanColor = (s) => (/^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : 
 
 export class Ghost {
   constructor(id) {
-    Object.assign(this, { id, name: 'Rider', color: '#e8472b', score: 0, world: null, live: 'lobby', seen: performance.now(), buf: [], off: null, late: DELAY, pos: null, state: 'lobby', trick: '', body: null });
+    Object.assign(this, { id, name: 'Rider', color: '#e8472b', score: 0, lv: null, world: null, live: 'lobby', seen: performance.now(), buf: [], off: null, late: DELAY, pos: null, state: 'lobby', trick: '', body: null });
     // The fields pose() reads, as on a Rider.
     this.r = { mode: 'snowboard', state: 'ride', F: [0, 0, -1], U: [0, 1, 0], pos: [0, 0, 0], pivot: [0, 0, 0], crouch: 0.3, edge: 0, tuck: 0, brake: 0, grab: -1, grabK: 0, spinV: 0, bal: 0, seatK: 0, speed: 0, show: true, white: 0, rag: null, jacket: null, look: null, slip: 0 };
   }
@@ -27,7 +27,9 @@ export class Ghost {
     if (cleanColor(m.color)) this.color = cleanColor(m.color);
     this.r.jacket = this.colorOf === this.color ? this.r.jacket : linear(this.color); this.colorOf = this.color;
     // Kit from the shop. Riders on older versions do not send any, and keep the original one.
-    if (m.g && typeof m.g === 'object') { const { s, b, o, h } = m.g, tag = [s, b, o, h].join(); if (tag !== this.kit) { this.kit = tag; this.r.look = cleanLook({ ski: s, board: b, outfit: o, head: h }); } }
+    if (m.g && typeof m.g === 'object') { const { s, b, o, h } = m.g, tag = [s, b, o, h].join(); if (tag !== this.kit && !(now - this.kitAt < 700)) { this.kit = tag; this.kitAt = now; this.r.look = cleanLook({ ski: s, board: b, outfit: o, head: h }); } }
+    // Riders on older versions send no level, and get no badge.
+    if (typeof m.lv === 'number' && Number.isFinite(m.lv)) this.lv = Math.round(clamp(m.lv, 1, 999));
     this.score = num(m.score, 0, 1e9, this.score);
     if (typeof m.m === 'string') this.world = m.m.slice(0, 40);
     this.r.mode = m.craft === 'ski' || m.craft === 'board' || m.craft === 'snowboard' ? (m.craft === 'ski' ? 'ski' : 'snowboard') : this.r.mode;
@@ -165,7 +167,7 @@ export class Ghosts {
       shown.add(g.id);
       let t = this.tags.get(g.id);
       if (!t) { const el = document.createElement('div'); el.className = 'tag'; this.box.append(el); this.tags.set(g.id, (t = { el })); }
-      const text = g.name, k = clamp(1.15 - at.dist / 120, 0.72, 1);
+      const text = (g.lv ? `Lv ${g.lv} · ` : '') + g.name, k = clamp(1.15 - at.dist / 120, 0.72, 1);
       if (t.text !== text) t.el.textContent = t.text = text;
       if (t.color !== g.color) t.el.style.setProperty('--jacket', (t.color = g.color));
       t.el.style.transform = `translate(${(at.x * w).toFixed(1)}px, ${(at.y * h).toFixed(1)}px) translate(-50%, -100%) scale(${k.toFixed(2)})`;

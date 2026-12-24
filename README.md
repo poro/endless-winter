@@ -58,11 +58,20 @@ Wolf Creek uses its real lift names. Each lift climbs its own sector. Endless Pe
 A barnwood ski shop stands beside the run on both mountains: near the lifts on Endless Peak, at the base area on Wolf Creek.
 
 - **Go in:** ride into the glowing Shop Zone, press **B**, or use the **Ski & Bow Rack** button on the start screen or in the game. The run waits for you: nothing chases you and no points are lost.
-- **Gear up:** five pairs of skis, five snowboards, eight outfits and five kinds of headgear, plus the Ski / Snowboard switch. Your rider wears each pick straight away.
+- **Gear up:** five pairs of skis, five snowboards, eight outfits and five kinds of headgear, plus the Ski / Snowboard switch. Tap something you own to wear it. Tap anything else to try it on, then buy it. Leaving the shop puts try-ons back.
+- **Sell:** Gus pays 65% of the price for anything but the starter gear. If you were wearing it, the starter piece comes back.
+- **Design:** the Design tab builds custom skis or a snowboard for 200 Pts: name, graphic, base, accent and edge colours. You can own 12 at a time.
 - **Gus**, behind the counter, has 40 dad jokes and tells them all before he repeats one. Press **J**, tap **Another Dad Joke** or tap Gus.
 - **Leave:** **Hit the Slopes**, **B** or **Esc** puts you back exactly where you were.
 
 The browser remembers your gear, and other riders see it in multiplayer. **B** had no other job in the game. **J** is still a grab on the mountain; it only tells jokes inside the shop.
+
+## Levels and points
+
+- **XP** raises your level and rank, from Bunny Hill (Lv 1) to Alpine Legend (Lv 8 and up, without end). **Pts** are for the shop. You start with 250.
+- Both come from distance (more on edge), tricks (combos count), dropping in from the top of a lift (+60 Pts) and finishing a lap at Wolf Creek (+150 Pts).
+- Better gear unlocks at levels 1 to 6. Prices and levels are the `SHELF` table in `src/progression.js`.
+- Everything is stored in the browser. Gear you wore before levels existed stays yours.
 
 ## Multiplayer
 
@@ -138,6 +147,7 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 - `src/zen.js`, `src/lifts.js`: lift rides, rests, chairs and ropes
 - `src/skiers.js`: the people you watch from the chair
 - `src/shop.js`, `src/shopmodel.js`: the Ski & Bow Rack: its view and controls, the building, the room and Gus
+- `src/progression.js`, `src/designer.js`: XP, levels, points, ownership and prices; the Design tab
 - `src/gear.js`, `src/jokes.js`: skis, boards, outfits and headgear; what Gus says
 - `src/multiplayer.js`, `src/ghosts.js`: connection and room panel, other riders
 - `worker/`: the multiplayer relay, a Cloudflare Worker
@@ -147,6 +157,7 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 
 `window.__EW` is a playground, also used by automated checks. Besides the game objects it has:
 
-- `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, trick, visible), `enable()`, `disable()`, `join(code)`
+- `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, level, trick, custom, visible), `enable()`, `disable()`, `join(code)`
 - `__EW.zen`: `state` (`ride`, `boarding`, `lift`, `unloading`, `rest`), `liftName`, `progress` (0 base to 1 top), `altitude`, `startLift()`, `dropIn()`, `startRest()`
 - `__EW.shop`: `open`, `phase`, `look`, `jokes`, `spots` (shops near you), `enter()`, `close()`, `choose(kind, id)` (kind is `ski`, `board`, `outfit` or `head`), `craft(mode)`, `joke()`
+- `__EW.prog`: `level`, `xp`, `points`, `rank`, `next`, `owned` (ids per kind), `customs`, `trying`, `view`, `SHELF`, `PATTERNS`, `offer(kind, id)`, `grant(pts, xp)`, `buy(kind, id)`, `sell(kind, id)`, `craftCustom(design)`, `tryOn(kind, id)` (inside the shop), `equip(kind, id)`, `tab(kind)`
