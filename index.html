@@ -54,6 +54,7 @@
 
   <div id="tools">
     <button id="lift">Ride lift</button>
+    <button id="shop-open">Ski &amp; Bow Rack</button>
     <button id="mp-open">Multiplayer</button>
     <button id="mode" aria-label="Switch between snowboard and skis">Snowboard</button>
     <button id="pause">Pause</button>
@@ -100,6 +101,10 @@
         <svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="21" cy="11" r="6"/><circle cx="43" cy="11" r="6"/><path d="M9 34c0-9 5-14 12-14s12 5 12 14zM35 34c0-5-1-9-4-12 3-2 7-3 12-2 7 0 12 5 12 14z"/></svg>
         <b>Multiplayer</b><span id="mp-title-state">Off · ride solo</span>
       </button>
+      <button id="shop-title" aria-haspopup="dialog">
+        <svg viewBox="0 0 64 40" aria-hidden="true"><path d="M8 36V17h48v19H42V24H30v12z"/><path d="M4 17 12 6h40l8 11z"/><path d="M14 22h10v7H14z" fill="#16314f"/></svg>
+        <b>Ski &amp; Bow Rack</b><span>New gear, bad jokes</span>
+      </button>
     </div>
     </div>
     <dl class="keys">
@@ -109,6 +114,7 @@
       <div><dt>Q&ensp;E</dt><dd>Cork left or right in the air</dd></div>
       <div><dt>J&thinsp;K&thinsp;L&thinsp;U&thinsp;I&thinsp;O</dt><dd class="for-board">Indy, Melon, Mute, Method, Stalefish, Tail grab</dd><dd class="for-ski">Mute, Safety, Japan, Daffy, Spread eagle, Tail grab</dd></div>
       <div><dt>L&ensp;Z</dt><dd>On the snow: ride the chairlift, rest and take in the view</dd></div>
+      <div><dt>B</dt><dd>Visit the Ski &amp; Bow Rack, any time</dd></div>
       <div><dt>M&ensp;R&ensp;P</dt><dd>Switch ride, restart, pause</dd></div>
       <div><dt>C&ensp;N&ensp;H</dt><dd>Look back, sound, hide HUD</dd></div>
     </dl>
@@ -116,7 +122,7 @@
       <div><dt>Drag sideways</dt><dd>Carve, spin in the air</dd></div>
       <div><dt>Swipe up or tap</dt><dd>Jump</dd></div>
       <div><dt>Drag up / down in the air</dt><dd>Frontflip / backflip</dd></div>
-      <div><dt>Buttons</dt><dd>Tuck, grab, jump, ride the lift</dd></div>
+      <div><dt>Buttons</dt><dd>Tuck, grab, jump, ride the lift, shop</dd></div>
     </dl>
     <button id="go" class="main"><span class="keys">Drop in</span><span class="touch">Drop in</span></button>
   </main>
@@ -135,6 +141,21 @@
       <div id="mp-colors" role="group" aria-labelledby="mp-colors-l"></div>
     </div>
   </div>
+  <div id="shop" role="dialog" aria-modal="true" aria-label="Ski &amp; Bow Rack" inert>
+    <div id="shop-stage"></div>
+    <button id="gus" type="button" aria-label="Gus the shopkeeper. Tap for another joke"></button>
+    <div id="bubble-room" aria-hidden="true"></div>
+    <div id="bubble" role="status"><small>Gus</small><p><span id="setup"></span> <b id="punch"></b></p></div>
+    <div id="shop-panel">
+      <div class="ride" role="group" aria-label="What you ride">
+        <button type="button" data-craft="ski">Skis</button><button type="button" data-craft="snowboard">Snowboard</button>
+      </div>
+      <div id="shop-tabs" role="group" aria-label="Departments"></div>
+      <div id="shop-items"></div>
+      <footer><button id="joke" type="button">Another Dad Joke</button><button id="slopes" type="button" class="main">Hit the Slopes</button></footer>
+    </div>
+  </div>
+  <div id="shopfade"></div>
   <div id="load"><span>Raising the mountain</span><div class="track"><i id="bar"></i></div></div>
   <noscript>Endless Winter needs JavaScript and WebGL2.</noscript>
 </body>

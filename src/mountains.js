@@ -37,6 +37,7 @@ export const MOUNTAINS = {
     lead: 'One mountain, no bottom. Carve it, spin off it, and stay ahead of whatever is coming down behind you.',
     zones: PEAK_ZONES, first: ['bowl', 'glade', 'lifts', 'cliffs', 'chute'], order: 'shuffle', zoneLength: 576,
     liftName: 'Backcountry Lifts',
+    shop: { first: 104, zone: 'lifts', at: 440 }, // Ski & Bow Rack: metres into the run, and into every zone of this type
     misplacedExtras: true, // delete this line to draw kickers and rails where they really are
     units: 'metric', sun: norm([-0.56, 0.43, -0.74]), panorama: 'cloudsea', titleAt: 330,
     light: { order: ['gold', 'noon', 'storm', 'noon', 'alpen', 'moon'], length: 1050 },
@@ -49,7 +50,7 @@ export const MOUNTAINS = {
     units: 'imperial', elevation: { top: 11904, base: 10300 }, sun: norm([0.42, 0.40, -0.82]), panorama: 'sanjuan', titleAt: 150,
     stops: ['Alberta Peak', 'Knife Ridge / Horseshoe', 'Alberta Face / Treasure', 'Bonanza / Base'],
     light: { order: ['bluebird', 'bluebird', 'afternoon', 'bluebird', 'flurry', 'bluebird', 'alpen'], length: 1296 },
-    lodgeSign: 'WOLF CREEK SKI AREA',
+    lodgeSign: 'WOLF CREEK SKI AREA', shop: { first: 104, zone: 'base', at: 248 },
   },
 };
 export const DEFAULT = 'endless-peak';

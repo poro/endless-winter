@@ -38,7 +38,7 @@ Pick on the start screen, or press **M** at any time.
 | L | Ride the chairlift | Grab |
 | Z | Rest and take in the view | |
 
-**M** switch ride, **R** restart, **P** or **Esc** pause, **C** look back, **N** sound, **H** hide HUD.
+**M** switch ride, **R** restart, **P** or **Esc** pause, **C** look back, **N** sound, **H** hide HUD, **B** ski shop.
 
 **Touch or mouse:** drag sideways to carve or spin, swipe up or tap to jump, drag up or down in the air to flip. Touch screens also get Tuck, Grab and Jump buttons, and **Ride lift** is always at hand.
 
@@ -53,12 +53,23 @@ Pick on the start screen, or press **M** at any time.
 
 Wolf Creek uses its real lift names. Each lift climbs its own sector. Endless Peak has the Backcountry Lifts.
 
+## The Ski & Bow Rack
+
+A barnwood ski shop stands beside the run on both mountains: near the lifts on Endless Peak, at the base area on Wolf Creek.
+
+- **Go in:** ride into the glowing Shop Zone, press **B**, or use the **Ski & Bow Rack** button on the start screen or in the game. The run waits for you: nothing chases you and no points are lost.
+- **Gear up:** five pairs of skis, five snowboards, eight outfits and five kinds of headgear, plus the Ski / Snowboard switch. Your rider wears each pick straight away.
+- **Gus**, behind the counter, has 40 dad jokes and tells them all before he repeats one. Press **J**, tap **Another Dad Joke** or tap Gus.
+- **Leave:** **Hit the Slopes**, **B** or **Esc** puts you back exactly where you were.
+
+The browser remembers your gear, and other riders see it in multiplayer. **B** had no other job in the game. **J** is still a grab on the mountain; it only tells jokes inside the shop.
+
 ## Multiplayer
 
 Turn it on from the start screen or the **Multiplayer** button. It is off by default.
 
 - With no code you join the public room for your mountain. **New private room** makes a code; **Copy invite link** gives you a URL that brings friends to the same room and mountain.
-- Pick a name and a jacket colour. The browser remembers both.
+- Pick a name and a jacket colour. The browser remembers both. A jacket colour picked here repaints your shop outfit's jacket until you choose another outfit.
 - Other riders appear in 3D with their tricks, tracks, spray and chairs. You cannot collide with them. Hazards are your own.
 - A small badge shows how many riders are in the room and the top scores.
 - If the relay cannot be reached, you keep riding and the game retries in the background.
@@ -126,6 +137,8 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 - `src/audio.js`: synthesised sound
 - `src/zen.js`, `src/lifts.js`: lift rides, rests, chairs and ropes
 - `src/skiers.js`: the people you watch from the chair
+- `src/shop.js`, `src/shopmodel.js`: the Ski & Bow Rack: its view and controls, the building, the room and Gus
+- `src/gear.js`, `src/jokes.js`: skis, boards, outfits and headgear; what Gus says
 - `src/multiplayer.js`, `src/ghosts.js`: connection and room panel, other riders
 - `worker/`: the multiplayer relay, a Cloudflare Worker
 - `src/autopilot.js`: the demo rider
@@ -136,3 +149,4 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 
 - `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, trick, visible), `enable()`, `disable()`, `join(code)`
 - `__EW.zen`: `state` (`ride`, `boarding`, `lift`, `unloading`, `rest`), `liftName`, `progress` (0 base to 1 top), `altitude`, `startLift()`, `dropIn()`, `startRest()`
+- `__EW.shop`: `open`, `phase`, `look`, `jokes`, `spots` (shops near you), `enter()`, `close()`, `choose(kind, id)` (kind is `ski`, `board`, `outfit` or `head`), `craft(mode)`, `joke()`

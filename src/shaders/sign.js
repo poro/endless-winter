@@ -17,6 +17,16 @@ void main(){
   o = vec4(fogged(c*(uAmb*1.15 + uSunCol*.42), vPos/dist, dist), 1.);
 }`;
 
+/** Lettering with its own outline: premultiplied, blended over whatever wall it hangs on. uLit keeps it readable at night. */
+export const DECAL_FS = HEAD + SKY + `
+uniform sampler2D uTex; uniform float uLit; in vec2 vT; in vec3 vPos; out vec4 o;
+void main(){
+  vec4 t = texture(uTex, vT); if(t.a<.004) discard;
+  float dist = length(vPos);
+  vec3 c = pow(t.rgb/t.a, vec3(2.2));
+  o = vec4(fogged(c*(uAmb*.9 + uSunCol*.40 + uLit), vPos/dist, dist)*t.a, t.a);
+}`;
+
 const W = 512, H = 96, COLS = 2;
 /** Draws every label once. Returns the canvas and the atlas rectangle of each text. */
 export function signAtlas(texts) {

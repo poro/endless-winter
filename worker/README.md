@@ -34,4 +34,6 @@ Connect to `wss://<host>/room/<ROOM>`. Room names keep only `A-Z a-z 0-9 _ -`, a
 | to server | `{t:"state", ...}` | Relayed to the others as `{t:"state", id, ...}`, never back to the sender |
 | to server | `{t:"ping"}` | Answered with `{t:"pong"}` |
 
+The relay passes on every field of a state without reading it. Shop gear travels this way as `g: {s, b, o, h}` (ski, board, outfit and headgear ids). Clients that do not know `g` ignore it, and riders without `g` are drawn in the original kit.
+
 Messages over 2 KB, invalid JSON and anything beyond 40 messages a second are ignored.

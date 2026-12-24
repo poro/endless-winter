@@ -5,13 +5,15 @@ import { NOISE_FS, NORMAL_FS, VOLUME_FS, CLOUD_FS, PEAKS_FS, WISP_FS, SANJUAN_FS
 import { SNOW_VS, SNOW_FS, TRACK_VS, TRACK_FS, TRACK_TILE } from './shaders/snow.js';
 import { MODEL_VS, MODEL_FS, DEPTH_VS, DEPTH_FS } from './shaders/model.js';
 import * as X from './shaders/fx.js';
-import { SIGN_VS, SIGN_FS, signAtlas } from './shaders/sign.js';
+import { SIGN_VS, SIGN_FS, DECAL_FS, signAtlas } from './shaders/sign.js';
+import { shopExterior, shopRoom, shopAtlas, SHOP_SIGNS, ROOM_SIGNS, BANNER } from './shopmodel.js';
 import { mountain, signTexts } from './mountains.js';
 import { staticModels } from './models.js';
 import { SEG } from './world.js';
 import { perspective, viewMatrix, mulMat, dot, cross, norm, clamp, mod, IDENT } from './math.js';
 
 const SLICES = 64, MAX_PUFF = 700;
+const LAMP = norm([-0.42, 0.58, 0.70]), NOLAMPS = new Float32Array(8); // the light over the shop's fitting stand
 // Backdrops a mountain can ask for: [peaks, clouds].
 const PANORAMAS = { cloudsea: [PEAKS_FS, CLOUD_FS], sanjuan: [SANJUAN_FS, WISP_FS] };
 
@@ -31,7 +33,7 @@ export class Renderer {
     this.prog = Object.fromEntries(Object.entries({
       sky: [FULL_VS, SKY_FS], snow: [SNOW_VS, SNOW_FS], track: [TRACK_VS, TRACK_FS], model: [MODEL_VS, MODEL_FS], depth: [DEPTH_VS, DEPTH_FS],
       spray: [X.SPRAY_VS, X.SPRAY_FS], puff: [X.PUFF_VS, X.PUFF_FS], flake: [X.FLAKE_VS, X.FLAKE_FS],
-      sign: [SIGN_VS, SIGN_FS],
+      sign: [SIGN_VS, SIGN_FS], decal: [SIGN_VS, DECAL_FS],
       bright: [FULL_VS, X.BRIGHT_FS], down: [FULL_VS, X.DOWN_FS], up: [FULL_VS, X.UP_FS], post: [FULL_VS, X.POST_FS],
     }).map(([k, [v, f]]) => [k, program(gl, v, f, k)]));
     this.bakeNoise();
@@ -43,6 +45,9 @@ export class Renderer {
       const near = mesh(gl, a.attrs(), a.index());
       this.models[k] = [near, a === b ? near : mesh(gl, b.attrs(), b.index())];
     }
+    const shop = shopExterior(), front = mesh(gl, shop.attrs(), shop.index());
+    this.models.shop = [front, front];
+    this.initShopSigns();
     this.dyn = new Map();
     this.puffBuf = [new Float32Array(MAX_PUFF * 4), new Float32Array(MAX_PUFF * 4)];
     this.puff = mesh(gl, [[4, MAX_PUFF * 16], [4, MAX_PUFF * 16]], null, true);
@@ -108,6 +113,36 @@ export class Renderer {
     this.signs = { tex, rect };
   }
 
+  initShopSigns() {
+    const gl = this.gl, { canvas, rect } = shopAtlas(), tex = texture(gl, canvas.width, canvas.height, { mips: true }), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    this.shopSigns = { tex, rect };
+  }
+  /** Lettering of a shop prop in world space, worked out once. */
+  decalsOf(p, world) {
+    if (p.decals) return p.decals;
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), turn = (v) => [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c], z = p.shop.pad;
+    p.decals = SHOP_SIGNS.map((q) => { const o = turn(q.c); return { ...q, c: [p.x + o[0], p.gy + o[1], -p.d + o[2]], w: turn(q.w) }; });
+    p.decals.push({ c: [z.x, world.height(z.x, z.d + z.r) + BANNER.y, -(z.d + z.r + 0.5) + BANNER.back], w: [BANNER.w, 0, 0], h: BANNER.h, key: 'zone', glow: 0.22 });
+    return p.decals;
+  }
+  /** Draw lettering that faces the lens. Blending must be on. */
+  decals(list, eye, common) {
+    const gl = this.gl, prog = this.prog.decal;
+    use(gl, prog, common, { uTex: this.shopSigns.tex });
+    gl.bindVertexArray(this.empty);
+    for (const q of list) {
+      const off = [q.c[0] - eye[0], q.c[1] - eye[1], q.c[2] - eye[2]];
+      if (dot(off, cross(q.w, [0, 1, 0])) > 0) continue; // seen from behind
+      set(gl, prog, { uC: off, uW: q.w, uH: [0, q.h, 0], uRect: this.shopSigns.rect[q.key], uLit: q.glow ?? 0.16 });
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+  }
+
   // Peaks and clouds are ray-marched once, a strip per frame while the title is up.
   initPanoramas([peaksFS, cloudFS]) {
     const gl = this.gl, q = this.quality;
@@ -151,9 +186,9 @@ export class Renderer {
   }
   aimSun() { this.sR = norm(cross([0, 1, 0], this.sun)); this.sU = cross(this.sun, this.sR); }
   /** Orthographic sun view that follows the rider, snapped to whole texels to stop shimmer. */
-  shadowMatrix(eye, focus) {
-    const R = 78, D = 170, texel = (2 * R) / this.shadowN, m = new Float32Array(16);
-    [this.sR, this.sU, this.sun].forEach((ax, r) => {
+  shadowMatrix(eye, focus, R = 78, D = 170, axes = [this.sR, this.sU, this.sun]) {
+    const texel = (2 * R) / this.shadowN, m = new Float32Array(16);
+    axes.forEach((ax, r) => {
       const c = dot(ax, focus), snapped = r < 2 ? Math.round(c / texel) * texel : c, k = r < 2 ? 1 / R : -1 / D;
       for (let i = 0; i < 3; i++) m[i * 4 + r] = ax[i] * k;
       m[12 + r] = (dot(ax, eye) - snapped) * k;
@@ -246,7 +281,7 @@ export class Renderer {
     const v = this.view;
     if (!v) return null;
     const q = [p[0] - v.eye[0], p[1] - v.eye[1], p[2] - v.eye[2]], z = dot(q, v.fwd);
-    return z < 0.3 ? null : { x: 0.5 + dot(q, v.right) / (z * v.tan * v.aspect) / 2, y: 0.5 - dot(q, v.up) / (z * v.tan) / 2, dist: z };
+    return z < 0.3 ? null : { x: 0.5 + (dot(q, v.right) / (z * v.tan * v.aspect) + (v.shift?.[0] || 0)) / 2, y: 0.5 - (dot(q, v.up) / (z * v.tan) + (v.shift?.[1] || 0)) / 2, dist: z };
   }
 
   /** Upload a per-frame Builder and return its mesh. */
@@ -388,6 +423,7 @@ export class Renderer {
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const c of v.terrain.live.values()) for (const p of c.shops) if (eye[2] + p.d < 420 && eye[2] + p.d > -40) this.decals(this.decalsOf(p, v.terrain.world), eye, common);
     if (puffs.n) {
       const n = Math.min(puffs.fill(eye, b.fwd, this.puffBuf[0], this.puffBuf[1]), MAX_PUFF);
       upload(gl, this.puff.buffers[0], this.puffBuf[0], n * 4);
@@ -414,6 +450,15 @@ export class Renderer {
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(true);
 
+    const sf = dot(this.sun, b.fwd), sx = dot(this.sun, b.right) / (sf * tan * aspect), sy = dot(this.sun, b.up) / (sf * tan);
+    this.develop(common, {
+      uFrost: v.frost, uAspect: aspect, uSpeed: v.rush, uExposure: pal.exp, uShaft: pal.sun,
+      uSunUv: [sx * 0.5 + 0.5, sy * 0.5 + 0.5], uSunVis: sf > 0 ? clamp(1.7 - Math.max(Math.abs(sx), Math.abs(sy))) * (1 - pal.murk) : 0,
+    });
+  }
+  /** Resolve, bloom and grade the finished scene onto the screen. */
+  develop(common, look) {
+    const { gl, prog } = this;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaa);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.scene.fbo);
     gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -433,11 +478,41 @@ export class Renderer {
     }
     gl.disable(gl.BLEND);
 
-    const sf = dot(this.sun, b.fwd), sx = dot(this.sun, b.right) / (sf * tan * aspect), sy = dot(this.sun, b.up) / (sf * tan);
-    use(gl, prog.post, common, {
-      uTex: this.scene.tex, uBloom: this.bloom[0].tex, uFrost: v.frost, uAspect: aspect, uSpeed: v.rush, uExposure: pal.exp, uShaft: pal.sun,
-      uSunUv: [sx * 0.5 + 0.5, sy * 0.5 + 0.5], uSunVis: sf > 0 ? clamp(1.7 - Math.max(Math.abs(sx), Math.abs(sy))) * (1 - pal.murk) : 0,
-    });
+    use(gl, prog.post, common, { uTex: this.scene.tex, uBloom: this.bloom[0].tex }, look);
     this.full(null, this.w, this.h);
+  }
+
+  /** Inside the Ski & Bow Rack. v: eye, right, up, fwd, tan, shift (of the lens, in half screens), time, pal, bodies. */
+  room(v) {
+    const { gl, prog } = this, { eye, time, pal, tan } = v;
+    this.resize();
+    this.inside ??= (() => { const r = shopRoom(); return [mesh(gl, r.shell.attrs(), r.shell.index()), mesh(gl, r.things.attrs(), r.things.index())]; })();
+    const aspect = this.w / this.h, P = perspective(2 * Math.atan(tan), aspect, 0.1, 60), off = [-eye[0], -eye[1], -eye[2]];
+    P[8] = -v.shift[0]; P[9] = -v.shift[1];
+    this.view = { eye, right: v.right, up: v.up, fwd: v.fwd, tan, aspect, shift: v.shift };
+    for (const o of v.bodies) o.mesh = o.still && this.dyn.get(o.key) || this.dynamic(o.key, o.builder);
+    const people = (p) => { for (const o of v.bodies) this.single(o.mesh, p, [o.origin[0] - eye[0], o.origin[1] - eye[1], o.origin[2] - eye[2]]); };
+    const plain = { uClock: 0, uSway: 0, uShells: 0, uFade: 0, uWhite: 0 }, R = norm(cross([0, 1, 0], LAMP)), SM = this.shadowMatrix(eye, [0.3, 0.8, -0.8], 5, 9, [R, cross(LAMP, R), LAMP]);
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow.fbo);
+    gl.viewport(0, 0, this.shadowN, this.shadowN);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    use(gl, prog.depth, { uVP: SM }, plain);
+    this.single(this.inside[1], prog.depth, off); people(prog.depth);
+    const common = {
+      uVP: mulMat(P, viewMatrix(v.right, v.up, v.fwd)), uSunDir: LAMP, uTime: time % 1000, uNoise: this.noise, uPanoC: this.clouds.tex, uPanoM: this.peaks.tex,
+      uSunCol: pal.sun, uAmb: pal.amb, uZen: pal.zen, uHor: pal.hor, uGlow: pal.glow, uFogLen: pal.fog, uMurk: 0, uStars: 0, uCloudRot: 0, uCloudAmt: 0,
+      uShadow: this.shadow.tex, uShadowM: SM, uShadowTexel: this.shadowTexel * 3, uCamW: [eye[0], -eye[2]], uCamY: eye[1], uLampP: NOLAMPS, uLampD: NOLAMPS,
+    };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaa);
+    gl.viewport(0, 0, this.w, this.h);
+    gl.clearColor(0.05, 0.028, 0.015, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    use(gl, prog.model, common, plain);
+    for (const m of this.inside) this.single(m, prog.model, off);
+    people(prog.model);
+    gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.decals(ROOM_SIGNS, eye, common);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
+    this.develop(common, { uFrost: 0, uAspect: aspect, uSpeed: 0, uExposure: pal.exp, uShaft: [0, 0, 0], uSunUv: [0, 0], uSunVis: 0 });
   }
 }

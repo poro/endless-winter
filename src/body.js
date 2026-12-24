@@ -2,13 +2,14 @@
 // Everything is relative to rider.pos.
 import { add, sub, mul, mad, dot, cross, norm, lerp3, mix, clamp, rotate, flat, ik, TAU } from './math.js';
 import { Builder } from './models.js';
+import { SKIS, BOARDS, find } from './gear.js';
 
 const S = 1.08, THIGH = 0.45 * S, SHIN = 0.45 * S, ARM = 0.30 * S, FORE = 0.27 * S;
 const KIT = {
   snowboard: { jacket: [0.02, 0.33, 0.40], panel: [0.98, 0.42, 0.05], pants: [0.42, 0.27, 0.10], helmet: [0.035, 0.04, 0.05], glove: [0.03, 0.035, 0.04], boot: [0.10, 0.10, 0.12], lens: [1.0, 0.35, 0.05] },
   ski: { jacket: [0.78, 0.03, 0.05], panel: [0.93, 0.93, 0.92], pants: [0.025, 0.045, 0.13], helmet: [0.92, 0.93, 0.95], glove: [0.05, 0.05, 0.06], boot: [0.92, 0.75, 0.05], lens: [0.05, 0.45, 0.9] },
 };
-const SKIN = [0.62, 0.34, 0.22];
+export const SKIN = [0.62, 0.34, 0.22];
 
 /** Joints and board frames for the current rider state. */
 export function pose(r, time) {
@@ -96,6 +97,7 @@ function upright(r, time) {
     look = norm(mad(mad(mul(F, 1), R, lead), up, -0.05));
     knees = [mad(mad(F, U, 0.35), R, -0.10), mad(mad(F, U, 0.35), R, 0.10)];
   }
+  if (r.gaze) look = r.gaze; // the shop mirror
   const side = cross(front, spine), chest = mad(pelvis, spine, 0.30 * S), neck = mad(pelvis, spine, 0.52 * S);
   const sh = [-1, 1].map((k) => mad(mad(neck, spine, -0.075 * S), side, k * 0.185 * S));
   const A = (base, f, s, u) => mad(mad(mad(base, front, f * S), side, s * S), spine, u * S);
@@ -144,8 +146,6 @@ function limp(r) {
 export class BodyMesh {
   constructor() {
     this.b = new Builder(9000);
-    this.board = plank({ L: 0.79, w: 0.145, waist: 0.022, tail: 1, th: 0.012, rise: 0.10, color: boardArt });
-    this.ski = plank({ L: 0.86, w: 0.052, waist: 0.012, tail: 0.25, th: 0.012, rise: 0.13, color: skiArt });
   }
   /** For other people: far away, the pose is refreshed less often than the position. Returns whether the last mesh still stands. */
   refresh(r, time, dist) {
@@ -155,19 +155,15 @@ export class BodyMesh {
     this.update(r, time);
     return false;
   }
-  /** Fill the builder for this frame. */
-  update(r, time) {
-    const b = this.b.clear(), j = pose(r, time), k = r.jacket ? { ...KIT[r.mode], jacket: r.jacket } : KIT[r.mode];
+  /** Fill the builder for this frame. r.look: what they chose at the shop, if anything. fine: sharper graphics for close-ups. */
+  update(r, time, fine = 0) {
+    const b = this.b.clear(), j = pose(r, time), look = r.look, base = (look?.outfit && find('outfit', look.outfit)?.kit) || KIT[r.mode], k = { ...base, jacket: r.jacket || base.jacket, head: look?.head };
     this.joints = j;
     if (r.show) dress(b, j, k, r, time);
-    const t = r.mode === 'ski' ? this.ski : this.board;
+    const t = gearMesh(r.mode === 'ski' ? 'ski' : 'board', r.mode === 'ski' ? look?.ski : look?.board, fine);
     for (const f of j.boards) {
       const X = cross(f.F, f.U);
-      for (const i of t.i) b.idx[b.k++] = b.n + i;
-      for (let i = 0; i < t.p.length; i++) {
-        const p = t.p[i], n = t.n[i];
-        b.vert(mad(mad(mad(f.o, X, p[0]), f.U, p[1]), f.F, p[2]), add(add(mul(X, n[0]), mul(f.U, n[1])), mul(f.F, n[2])), t.c[i], 0.72, p[0] * 4, p[2]);
-      }
+      addGear(b, t, f.o, X, f.U, f.F);
       // Bindings.
       const at = (x, y, z) => mad(mad(mad(f.o, X, x), f.U, y), f.F, z);
       if (r.mode === 'ski') { b.box(at(0, 0.045, 0.17), [0.035, 0.03, 0.05], [0.05, 0.05, 0.06], 0.5, X, f.U, mul(f.F, -1)); b.box(at(0, 0.05, -0.20), [0.035, 0.035, 0.06], [0.05, 0.05, 0.06], 0.5, X, f.U, mul(f.F, -1)); }
@@ -183,12 +179,12 @@ function dress(b, j, k, r, time) {
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1, shin = norm(sub(j.kn[i], j.ft[i])), t = j.toe[i], ank = j.ft[i];
     // Trousers break over the boot.
-    b.tube([mad(j.hip[i], spine, 0.05), lerp3(j.hip[i], j.kn[i], 0.45), j.kn[i], lerp3(j.kn[i], ank, 0.45), mad(ank, shin, 0.10)], [0.118, 0.112, 0.086, 0.092, 0.098].map((x) => x * S), k.pants, { gloss: 0.08 });
+    b.tube([mad(j.hip[i], spine, 0.05), lerp3(j.hip[i], j.kn[i], 0.45), j.kn[i], lerp3(j.kn[i], ank, 0.45), mad(ank, shin, 0.10)], [0.118, 0.112, 0.086, 0.092, 0.098].map((x) => x * S), k.paint ? (t, a) => k.paint('p', t, a, s) ?? k.pants : k.pants, { gloss: 0.08 });
     b.tube([mad(ank, shin, 0.24), mad(ank, shin, 0.08), mad(mad(ank, shin, -0.045), t, 0.02)], [0.076, 0.080, 0.072], k.boot, { gloss: 0.45, sub: 2 });
     b.tube([mad(mad(ank, t, -0.085), shin, -0.055), mad(mad(ank, t, 0.05), shin, -0.055), mad(mad(ank, t, 0.185), shin, -0.065)], [0.062, 0.068, 0.050], k.boot, { side: cross(t, shin), flat: 0.78, gloss: 0.45, sub: 3 });
     // Sleeves with a coloured forearm, then a glove.
     const cuff = lerp3(j.el[i], j.ha[i], 0.86), hd = norm(sub(j.ha[i], j.el[i]));
-    b.tube([mad(j.sh[i], side, -s * 0.03), lerp3(j.sh[i], j.el[i], 0.45), j.el[i], lerp3(j.el[i], j.ha[i], 0.5), cuff], [0.086, 0.076, 0.062, 0.060, 0.050].map((x) => x * S), (t) => (t > 0.56 ? k.panel : k.jacket), { gloss: 0.1 });
+    b.tube([mad(j.sh[i], side, -s * 0.03), lerp3(j.sh[i], j.el[i], 0.45), j.el[i], lerp3(j.el[i], j.ha[i], 0.5), cuff], [0.086, 0.076, 0.062, 0.060, 0.050].map((x) => x * S), (t, a) => k.paint?.('s', t, a, s) ?? (t > 0.56 ? k.panel : k.jacket), { gloss: 0.1 });
     b.tube([mad(j.ha[i], hd, -0.05), mad(j.ha[i], hd, 0.03), mad(j.ha[i], hd, 0.09)], [0.046, 0.055, 0.036], k.glove, { flat: 0.7, sub: 2 });
     if (j.pole) {
       const a = mad(j.ha[i], j.pole[i], -0.10), e = mad(j.ha[i], j.pole[i], 1.02);
@@ -200,21 +196,90 @@ function dress(b, j, k, r, time) {
   // Jacket: hem, waist, chest, collar; a contrast yoke across the shoulders.
   b.tube([mad(mad(pelvis, spine, -0.085), front, 0.02), mad(pelvis, spine, 0.03)], [0.150 * S + fl, 0.146 * S], k.jacket, { side, flat: 0.80, sub: 2, gloss: 0.1 });
   b.tube([mad(pelvis, spine, -0.02), mad(pelvis, spine, 0.16 * S), mad(mad(pelvis, spine, 0.34 * S), front, 0.012), mad(neck, spine, -0.06), mad(neck, spine, 0.02)], [0.150, 0.146, 0.176, 0.140, 0.078].map((x) => x * S),
-    (t, a) => (t > 0.52 && t < 0.80 ? k.panel : t > 0.3 && t < 0.35 ? mul(k.panel, 0.9) : k.jacket), { side, flat: 0.72, sub: 6, seg: 16, gloss: 0.1 });
+    (t, a) => k.paint?.('j', t, a, 0) ?? (t > 0.52 && t < 0.80 ? k.panel : t > 0.3 && t < 0.35 ? mul(k.panel, 0.9) : k.jacket), { side, flat: 0.72, sub: 6, seg: 16, gloss: 0.1 });
   b.tube([mad(mad(neck, front, -0.115), spine, -0.07), mad(mad(neck, front, -0.13), spine, 0.02), mad(mad(neck, front, -0.09), spine, 0.075)], [0.075, 0.095, 0.05], mul(k.jacket, 0.8), { side, flat: 0.55, sub: 2 }); // folded hood
   b.tube([mad(neck, headUp, -0.03), mad(neck, headUp, 0.09)], [0.074, 0.068], mul(k.panel, 0.5), { sub: 1 }); // neck warmer
   // Head.
   const hs = cross(look, headUp), H = (f, s, u) => mad(mad(mad(head, look, f), hs, s), headUp, u);
   b.tube([H(0.012, 0, -0.105), H(0.022, 0, -0.03), H(0.01, 0, 0.05)], [0.062, 0.086, 0.088], SKIN, { side: hs, flat: 1.08, sub: 3 });
   b.tube([H(0.03, 0, -0.115), H(0.03, 0, -0.065)], [0.064, 0.080], mul(k.panel, 0.5), { side: hs, sub: 2 });
-  b.tube([H(-0.022, 0, -0.055), H(-0.018, 0, 0.03), H(-0.010, 0, 0.085)], [0.110, 0.130, 0.102], (t, a) => (Math.abs(Math.sin(a)) < 0.22 && t > 0.3 ? k.panel : k.helmet), { side: hs, flat: 1.12, sub: 4, seg: 18, gloss: 0.75 });
-  b.tube([-1, -0.5, 0, 0.5, 1].map((a) => H(Math.cos(a * 1.15) * 0.142 - 0.018, Math.sin(a * 1.15) * 0.124, 0.006)), [0.034, 0.054, 0.056, 0.054, 0.034], k.lens, { side: headUp, flat: 0.45, sub: 3, gloss: 1 });
-  b.tube([-1, -0.4, 0.4, 1].map((a) => H(-0.02 - Math.cos(a * 1.3) * 0.13, Math.sin(a * 1.3) * 0.128, 0.02)), [0.018, 0.018, 0.018, 0.018], k.glove, { side: headUp, flat: 0.4, sub: 3, seg: 6 });
+  (HATS[k.head] || HATS.mirror)(b, k, H, { look, headUp, hs });
+}
+
+/** Goggles on a strap, shared by most headgear. */
+function goggles(b, k, H, headUp, out = 0) {
+  b.tube([-1, -0.5, 0, 0.5, 1].map((a) => H(Math.cos(a * 1.15) * 0.142 - 0.018 + out, Math.sin(a * 1.15) * 0.124, 0.006)), [0.034, 0.054, 0.056, 0.054, 0.034], k.lens, { side: headUp, flat: 0.45, sub: 3, gloss: 1 });
+  b.tube([-1, -0.4, 0.4, 1].map((a) => H(-0.02 - Math.cos(a * 1.3) * (0.13 + out), Math.sin(a * 1.3) * (0.128 + out), 0.02)), [0.018, 0.018, 0.018, 0.018], k.glove, { side: headUp, flat: 0.4, sub: 3, seg: 6 });
+}
+/** Dark glasses with squared lenses. */
+function shades(b, H, { look, headUp, hs }) {
+  for (const s of [-1, 1]) {
+    b.box(H(0.105, s * 0.042, 0.012), [0.036, 0.026, 0.010], [0.012, 0.012, 0.016], 0.95, hs, headUp, look);
+    b.tube([H(0.105, s * 0.078, 0.022), H(0.0, s * 0.104, 0.022)], [0.006, 0.006], [0.02, 0.02, 0.025], { seg: 5, sub: 1 });
+  }
+  b.box(H(0.107, 0, 0.022), [0.014, 0.006, 0.008], [0.02, 0.02, 0.025], 0.5, hs, headUp, look);
+}
+const HAIR = [0.16, 0.065, 0.025], BRASS = [0.72, 0.42, 0.10], HIDE = [0.105, 0.045, 0.020], FLEECE = [0.66, 0.50, 0.30];
+/** One entry per headgear id. H(forward, right, up) is a point around the middle of the head. */
+const HATS = {
+  mirror(b, k, H, { headUp, hs }) {
+    b.tube([H(-0.022, 0, -0.055), H(-0.018, 0, 0.03), H(-0.010, 0, 0.085)], [0.110, 0.130, 0.102], (t, a) => (Math.abs(Math.sin(a)) < 0.22 && t > 0.3 ? k.panel : k.helmet), { side: hs, flat: 1.12, sub: 4, seg: 18, gloss: 0.75 });
+    goggles(b, k, H, headUp);
+  },
+  pom(b, k, H, { headUp, hs }) {
+    const knit = (t, a) => mul(t > 0.30 && t < 0.62 ? (Math.sin(a * 9) * 0.10 > t - 0.46 ? k.panel : k.jacket) : k.jacket, 0.88 + 0.12 * Math.sin(a * 18));
+    b.tube([H(-0.016, 0, 0.045), H(-0.018, 0, 0.10), H(-0.024, 0, 0.155), H(-0.030, 0, 0.185)], [0.112, 0.110, 0.074, 0.026], knit, { side: hs, flat: 1.12, sub: 5, seg: 20 });
+    b.tube([H(-0.014, 0, 0.028), H(-0.014, 0, 0.078)], [0.119, 0.119], (t, a) => mul(k.panel, 0.85 + 0.15 * Math.sin(a * 18)), { side: hs, flat: 1.12, sub: 2, seg: 20, cap: false });
+    b.ball(H(-0.034, 0, 0.225), 0.056, (v, a) => mul(k.panel, 0.80 + 0.25 * Math.abs(Math.sin(v * 15 + a * 4))), 0.05, [1, 1, 1], 12);
+    b.tube([H(-0.06, 0, -0.07), H(-0.05, 0, 0.04)], [0.076, 0.094], HAIR, { side: hs, flat: 0.9, sub: 1 });
+    goggles(b, k, H, headUp, -0.012);
+  },
+  headband(b, k, H, f) {
+    const { hs } = f;
+    b.tube([H(-0.030, 0, -0.02), H(-0.022, 0, 0.05), H(-0.014, 0, 0.115)], [0.100, 0.114, 0.082], (t, a) => mul(HAIR, 0.8 + 0.4 * Math.abs(Math.sin(a * 7 + t * 4))), { side: hs, flat: 1.08, sub: 4, seg: 20, gloss: 0.3 });
+    b.tube([H(-0.075, 0, 0.03), H(-0.115, 0, -0.07), H(-0.135, 0, -0.17)], [0.080, 0.078, 0.040], (t, a) => mul(HAIR, 0.8 + 0.4 * Math.abs(Math.sin(a * 6 + t * 3))), { side: hs, flat: 0.55, sub: 4, gloss: 0.3 }); // business in front
+    b.tube([H(-0.008, 0, 0.042), H(-0.008, 0, 0.082)], [0.119, 0.117], (t) => (t > 0.33 && t < 0.67 ? [1.0, 0.82, 0.03] : [1.0, 0.03, 0.34]), { side: hs, flat: 1.08, sub: 6, seg: 20, cap: false });
+    shades(b, H, f);
+  },
+  aviator(b, k, H, { look, headUp, hs }) {
+    b.tube([H(-0.024, 0, -0.06), H(-0.018, 0, 0.03), H(-0.012, 0, 0.088)], [0.102, 0.119, 0.090], (t, a) => (Math.abs(Math.cos(a)) < 0.06 ? mul(HIDE, 0.5) : HIDE), { side: hs, flat: 1.08, sub: 4, seg: 18, gloss: 0.4 });
+    for (const s of [-1, 1]) {
+      b.tube([H(0.005, s * 0.105, 0.03), H(0.012, s * 0.106, -0.06), H(0.03, s * 0.088, -0.125)], [0.050, 0.046, 0.022], (t) => (t > 0.85 ? FLEECE : HIDE), { side: look, flat: 0.35, sub: 3, gloss: 0.3 });
+      b.tube([H(0.080, s * 0.050, 0.012), H(0.122, s * 0.052, 0.012)], [0.046, 0.044], BRASS, { side: hs, sub: 1, seg: 18, gloss: 0.85 });
+      b.tube([H(0.128, s * 0.052, 0.012), H(0.146, s * 0.053, 0.012)], [0.037, 0.036], [0.04, 0.24, 0.30], { side: hs, sub: 1, seg: 18, gloss: 1 });
+    }
+    b.tube([-1, -0.4, 0.4, 1].map((a) => H(-0.02 - Math.cos(a * 1.3) * 0.125, Math.sin(a * 1.3) * 0.124, 0.022)), [0.018, 0.018, 0.018, 0.018], mul(HIDE, 0.45), { side: headUp, flat: 0.4, sub: 3, seg: 6 });
+  },
+  trapper(b, k, H, f) {
+    const { look, hs } = f, BLAZE = [1.0, 0.14, 0.008], fur = (t, a) => mul(FLEECE, 0.72 + 0.4 * Math.abs(Math.sin(a * 11 + t * 9)));
+    b.tube([H(-0.020, 0, 0.03), H(-0.018, 0, 0.10), H(-0.016, 0, 0.150)], [0.116, 0.114, 0.080], (t, a) => (Math.abs(Math.sin(a * 2)) < 0.05 ? mul(BLAZE, 0.6) : BLAZE), { side: hs, flat: 1.08, sub: 4, seg: 20 });
+    b.tube([H(-0.012, 0, 0.035), H(-0.012, 0, 0.088)], [0.129, 0.127], fur, { side: hs, flat: 1.10, sub: 2, seg: 22, cap: false });
+    b.box(H(0.128, 0, 0.088), [0.080, 0.036, 0.012], mul(FLEECE, 0.95), 0.05, hs, f.headUp, look);
+    for (const s of [-1, 1]) b.tube([H(-0.01, s * 0.118, 0.04), H(-0.004, s * 0.122, -0.06), H(0.01, s * 0.104, -0.15)], [0.058, 0.056, 0.030], fur, { side: look, flat: 0.42, sub: 3 });
+    shades(b, H, f);
+  },
+};
+
+/** Skis and boards as local meshes, built once per design. */
+const gearCache = new Map();
+export function gearMesh(kind, id, fine = 0) { // fine: 0 on the slope, 1 in the shop, 2 for the piece on the easel
+  const item = find(kind, id) || (kind === 'ski' ? SKIS : BOARDS)[0], key = kind + item.id + fine;
+  if (!gearCache.has(key)) gearCache.set(key, plank({ ...item.shape, color: item.art, N: [44, 96, 190][fine], M: [14, 24, 60][fine] }));
+  return gearCache.get(key);
+}
+/** Add one ski or board to a builder. X, U and F are its right, top and tip directions. */
+export function addGear(b, mesh, o, X, U, F, scale = 1, gloss = 0.72) {
+  const base = b.n;
+  for (let i = 0; i < mesh.p.length; i++) {
+    const p = mesh.p[i], n = mesh.n[i];
+    b.vert(mad(mad(mad(o, X, p[0] * scale), U, p[1] * scale), F, p[2] * scale), add(add(mul(X, n[0]), mul(U, n[1])), mul(F, n[2])), mesh.c[i], gloss, p[0] * 4, p[2]);
+  }
+  for (let i = 0; i < mesh.i.length; i += 3) b.tri(base + mesh.i[i], base + mesh.i[i + 1], base + mesh.i[i + 2]);
 }
 
 /** Flat board outline with sidecut and upturned ends. Local axes: x right, y up, z forward. */
-function plank({ L, w, waist, tail, th, rise, color }) {
-  const p = [], n = [], c = [], idx = [], N = 44, M = 14;
+function plank({ L, w, waist, tail, th, rise, color, N = 44, M = 14 }) {
+  const p = [], n = [], c = [], idx = [];
   const half = (t) => { const a = Math.abs(t), k = t > 0 ? 0.80 : 0.88; return (w - waist * (1 - Math.min(1, (a / 0.8) ** 2))) * Math.sqrt(Math.max(1 - Math.pow(Math.max(0, (a - k) / (1 - k)), 2), 0.0004)); };
   const y = (t) => { const a = Math.max(0, Math.abs(t) - 0.72) / 0.28; return rise * a * a * (t > 0 ? 1 : tail); };
   for (let i = 0; i <= N; i++) {
@@ -223,16 +288,13 @@ function plank({ L, w, waist, tail, th, rise, color }) {
       const a = (j / M) * TAU, cs = Math.cos(a), sn = Math.sin(a), top = sn > 0;
       p.push([cs * half(t), y(t) + Math.sign(sn) * Math.pow(Math.abs(sn), 0.4) * th, t * L]);
       n.push(norm(Math.abs(cs) > 0.95 ? [cs, 0, 0] : [cs * 0.15, Math.sign(sn), -slope * Math.sign(sn)]));
-      c.push(color(t, cs, top));
+      // Average a few samples, so that slanted edges in the artwork stay smooth.
+      const q = [0, 0, 0], dt = 0.36 / N * 2, dx = 0.36 * Math.PI * 2 / M * Math.max(Math.abs(sn), 0.25);
+      for (const a2 of [-1, 0, 1]) for (const b2 of [-1, 0, 1]) { const k = color(t + a2 * dt, Math.max(-1, Math.min(1, cs + b2 * dx)), top); q[0] += k[0] / 9; q[1] += k[1] / 9; q[2] += k[2] / 9; }
+      c.push(q);
     }
   }
   const W = M + 1;
   for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * W + j, q = a + W; idx.push(a, q, a + 1, a + 1, q, q + 1); }
   return { p, n, c, i: idx };
 }
-const boardArt = (t, x, top) => {
-  if (!top) return Math.abs(t) < 0.62 && Math.abs(((t * 3 + 9) % 1) - 0.5) < 0.22 ? [0.96, 0.93, 0.85] : [0.98, 0.30, 0.04];
-  const ridge = Math.abs(((t * 2.6 + 9) % 1) - 0.5) * 1.6 - 0.35;
-  return x < ridge ? [0.92, 0.95, 0.97] : x < ridge + 0.35 ? [0.98, 0.45, 0.08] : [0.015, 0.09, 0.14];
-};
-const skiArt = (t, x, top) => (!top ? [0.05, 0.05, 0.06] : t > 0.62 || t < -0.8 ? [0.85, 0.03, 0.05] : Math.abs(((t * 5 + 9) % 1) - 0.5) < 0.12 ? [0.95, 0.75, 0.05] : [0.93, 0.94, 0.95]);

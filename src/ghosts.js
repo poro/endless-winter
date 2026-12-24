@@ -5,6 +5,7 @@ import { seatAt } from './zen.js';
 import { ropeAt } from './lifts.js';
 import { Builder } from './models.js';
 import { SEG } from './world.js';
+import { cleanLook, linear } from './gear.js';
 import { add, mul, mad, cross, lerp3, len, mix, clamp, ss, ease, quat, slerp, unquat, fromEuler } from './math.js';
 
 const DELAY = 120, AHEAD = 0.35, REACH = 420; // ms behind live, seconds of guessing when packets are late, metres drawn
@@ -12,14 +13,12 @@ const num = (v, lo, hi, or = 0) => (typeof v === 'number' && Number.isFinite(v) 
 const STATES = ['ride', 'air', 'grind', 'bail', 'lift', 'rest', 'lobby'];
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16);
 export const cleanColor = (s) => (/^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : null);
-/** '#rrggbb' as the linear colour the models use. */
-export const linear = (hex) => [1, 3, 5].map((i) => Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2));
 
 export class Ghost {
   constructor(id) {
     Object.assign(this, { id, name: 'Rider', color: '#e8472b', score: 0, world: null, live: 'lobby', seen: performance.now(), buf: [], off: null, late: DELAY, pos: null, state: 'lobby', trick: '', body: null });
     // The fields pose() reads, as on a Rider.
-    this.r = { mode: 'snowboard', state: 'ride', F: [0, 0, -1], U: [0, 1, 0], pos: [0, 0, 0], pivot: [0, 0, 0], crouch: 0.3, edge: 0, tuck: 0, brake: 0, grab: -1, grabK: 0, spinV: 0, bal: 0, seatK: 0, speed: 0, show: true, white: 0, rag: null, jacket: null, slip: 0 };
+    this.r = { mode: 'snowboard', state: 'ride', F: [0, 0, -1], U: [0, 1, 0], pos: [0, 0, 0], pivot: [0, 0, 0], crouch: 0.3, edge: 0, tuck: 0, brake: 0, grab: -1, grabK: 0, spinV: 0, bal: 0, seatK: 0, speed: 0, show: true, white: 0, rag: null, jacket: null, look: null, slip: 0 };
   }
   /** Take a message from the relay. Everything in it is untrusted. */
   push(m, now) {
@@ -27,6 +26,8 @@ export class Ghost {
     if (m.name !== undefined) this.name = cleanName(m.name) || 'Rider';
     if (cleanColor(m.color)) this.color = cleanColor(m.color);
     this.r.jacket = this.colorOf === this.color ? this.r.jacket : linear(this.color); this.colorOf = this.color;
+    // Kit from the shop. Riders on older versions do not send any, and keep the original one.
+    if (m.g && typeof m.g === 'object') { const { s, b, o, h } = m.g, tag = [s, b, o, h].join(); if (tag !== this.kit) { this.kit = tag; this.r.look = cleanLook({ ski: s, board: b, outfit: o, head: h }); } }
     this.score = num(m.score, 0, 1e9, this.score);
     if (typeof m.m === 'string') this.world = m.m.slice(0, 40);
     this.r.mode = m.craft === 'ski' || m.craft === 'board' || m.craft === 'snowboard' ? (m.craft === 'ski' ? 'ski' : 'snowboard') : this.r.mode;

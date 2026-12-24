@@ -1,6 +1,7 @@
 // Riding with other people: the connection to the relay, the room panel and the riders badge.
 // Solo play never depends on this. If the relay is away it retries quietly in the background.
-import { Ghosts, cleanName, cleanColor, linear } from './ghosts.js';
+import { Ghosts, cleanName, cleanColor } from './ghosts.js';
+import { linear } from './gear.js';
 import { MOUNTAINS } from './mountains.js';
 import { toEuler } from './math.js';
 
@@ -20,7 +21,7 @@ export function cleanRoom(s) {
 const relayUrl = (s) => { try { const u = new URL(s); return /^wss?:$/.test(u.protocol) ? u.href.replace(/[?#].*$/, '').replace(/\/+$/, '') : RELAY; } catch { return RELAY; } };
 
 export class Multiplayer {
-  /** game: { params, place(), seed, sample(), look(color or null), frozen(bool), max } */
+  /** game: { params, place(), seed, sample(), look(color or null), dye(), tint(), kit(), frozen(bool), max } */
   constructor(game) {
     this.game = game;
     this.url = relayUrl(game.params.get('mp') || RELAY);
@@ -120,7 +121,7 @@ export class Multiplayer {
   send(m) { if (this.connected && this.ws?.readyState === 1 && this.ws.bufferedAmount < 8192) this.ws.send(JSON.stringify(m)); }
   /** Our own state, as compact as it can be while still readable. */
   state(now, still) {
-    const s = this.game.sample(), base = { t: 'state', name: this.name, color: this.color, score: Math.round(s.score), m: this.home };
+    const s = this.game.sample(), base = { t: 'state', name: this.name, color: this.tint, g: this.game.kit(), score: Math.round(s.score), m: this.home };
     if (s.lobby) return { ...base, state: 'lobby' };
     const { r } = s, [yaw, pitch, roll] = toEuler(r.F, r.U), k = still ? 0 : s.slow, sit = r.seatK > 0;
     return {
@@ -129,6 +130,11 @@ export class Multiplayer {
       q: [r2(r.crouch), r2(r.edge), r2(r.tuck), r2(r.brake), r.grab, r2(r.grabK), sit ? r2(r.seatK) : 0, r.state === 'grind' ? r2(r.bal) : 0, r2(Math.min(r.slip, 20))],
     };
   }
+
+  /** The jacket others see: the outfit from the shop, or the colour picked here. */
+  get tint() { return this.game.tint() || this.color; }
+  /** Something about our looks changed: tell the room at the next chance. */
+  dressed() { this.sentAt = 0; this.show(); }
 
   // --- Every frame ---
   step(now, dt, world, me) {
@@ -165,7 +171,7 @@ export class Multiplayer {
     for (const c of COLORS) {
       const b = document.createElement('button');
       b.type = 'button'; b.style.background = c; b.dataset.color = c; b.setAttribute('aria-label', `Jacket colour ${COLORS.indexOf(c) + 1}`);
-      b.addEventListener('click', () => { this.color = c; this.save(); this.sentAt = 0; if (this.on) this.game.look(linear(c)); this.show(); });
+      b.addEventListener('click', () => { this.color = c; this.save(); this.sentAt = 0; this.game.dye(); if (this.on) this.game.look(linear(c)); this.show(); });
       $('mp-colors').append(b);
     }
     addEventListener('online', () => { if (this.on && !this.connected) { this.tries = 0; this.hangUp(); this.connect(); } });
@@ -214,7 +220,7 @@ export class Multiplayer {
     set('mp-kind', this.code ? 'Private room' : `Public room for ${this.place.short || this.place.name}`);
     $('mp-public').hidden = !this.code;
     if (document.activeElement !== $('mp-name')) $('mp-name').value = this.name;
-    for (const b of $('mp-colors').children) b.setAttribute('aria-pressed', String(b.dataset.color === this.color));
+    for (const b of $('mp-colors').children) b.setAttribute('aria-pressed', String(b.dataset.color === this.color && !this.game.tint()));
     this.badge();
   }
   badge() {
@@ -223,7 +229,7 @@ export class Multiplayer {
     if (!this.on) return;
     $('riders').dataset.live = String(this.connected);
     set($('riders-n'), this.connected ? `${this.ghosts.all.size + 1} on mountain` : 'Reconnecting');
-    const mine = this.game.sample().score, all = [{ name: this.name, color: this.color, score: mine, me: true }, ...this.riders.filter((g) => g.live !== 'lobby')].sort((a, b) => b.score - a.score).slice(0, 3), list = $('riders-top');
+    const mine = this.game.sample().score, all = [{ name: this.name, color: this.tint, score: mine, me: true }, ...this.riders.filter((g) => g.live !== 'lobby')].sort((a, b) => b.score - a.score).slice(0, 3), list = $('riders-top');
     if (!this.ghosts.all.size) { list.replaceChildren(); return; }
     while (list.children.length > all.length) list.lastChild.remove();
     all.forEach((g, i) => {

@@ -102,7 +102,8 @@ h1 { font-size: clamp(60px, min(12.5vw, 21vh), 176px); font-weight: 800; letter-
 .pick { display: flex; gap: 10px; margin-bottom: clamp(12px, 2.4vh, 22px); }
 .pick button { display: grid; grid-template-columns: 58px auto; column-gap: 14px; align-items: center; text-align: left; padding: 12px 20px 12px 14px; border-radius: 12px; background: rgb(255 255 255 / .10); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); transition: background .15s; }
 .pick button:hover { background: rgb(255 255 255 / .18); }
-.pick button[aria-pressed="true"] { background: #f6faff; color: #10294a; box-shadow: none; }
+.pick.together button { background: rgb(var(--ink) / .58); } .pick.together button:hover { background: rgb(var(--ink) / .8); }
+.pick button[aria-pressed="true"], .pick.together button[aria-pressed="true"] { background: #f6faff; color: #10294a; box-shadow: none; }
 .pick svg { grid-row: 1 / 3; width: 58px; fill: currentColor; }
 .pick b { font-size: 18px; font-weight: 700; line-height: 1.15; }
 .pick span { font-size: 13px; }
@@ -176,6 +177,42 @@ dt { font-weight: 700; color: var(--warm); }
 #mp-colors button { width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; }
 #mp-colors button[aria-pressed="true"] { box-shadow: 0 0 0 3px #16314f, 0 0 0 6px #fff; }
 
+/* The Ski & Bow Rack. The panel sits on the right, or along the bottom of a tall phone. */
+.shopping #intro, .shopping #hud, .shopping #tools, .shopping #pads, .shopping #tags, .shopping #paused, .shopping #riders, .shopping #veil, .shopping #zenbar { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+#shopfade { position: fixed; inset: 0; z-index: 5; background: radial-gradient(circle at 50% 55%, #5a2c10, #190b04 75%); opacity: 0; pointer-events: none; transition: opacity .4s ease-in-out; }
+#shopfade.on { opacity: 1; }
+#shop { position: fixed; inset: 0; z-index: 4; visibility: hidden; --side: clamp(350px, 34vw, 430px); --cocoa: 36 19 10; }
+.in-shop #shop { visibility: visible; }
+#shop-stage { position: absolute; inset: 0; touch-action: none; cursor: grab; } #shop-stage:active { cursor: grabbing; }
+#gus { position: absolute; left: 0; top: 0; background: none; border-radius: 24px; }
+#bubble, #bubble-room { position: absolute; top: max(16px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); width: min(520px, calc(100vw - var(--side) - 60px)); }
+#bubble-room { height: 112px; visibility: hidden; }
+#bubble { padding: 11px 18px 14px; border-radius: 18px; background: #fff8ea; color: #2b170b; font-size: 17px; line-height: 1.32; box-shadow: 0 8px 26px rgb(0 0 0 / .35); pointer-events: none; }
+#bubble::after { content: ""; position: absolute; left: var(--tail, 60px); bottom: -13px; margin-left: -12px; border: 14px solid transparent; border-bottom: 0; border-top-color: #fff8ea; }
+#bubble small { display: block; font-size: 13px; font-weight: 750; color: #a8431a; }
+#bubble p { min-height: 2.64em; } #punch { font-weight: 750; }
+#bubble.pop { animation: bubble .32s cubic-bezier(.2, 1.3, .4, 1); transform-origin: var(--tail, 60px) 100%; }
+@keyframes bubble { 0% { transform: scale(.86); opacity: 0; } }
+#shop-panel { position: absolute; right: 0; top: 0; bottom: 0; width: var(--side); display: flex; flex-direction: column; gap: 12px; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) 18px; background: rgb(var(--cocoa) / .90); }
+#shop-panel button { min-height: 44px; }
+#shop-panel button:focus-visible { outline-offset: -3px; }
+.ride, #shop-tabs { display: flex; flex: none; gap: 4px; padding: 4px; border-radius: 14px; background: rgb(255 240 215 / .10); }
+.ride button, #shop-tabs button { flex: 1 1 auto; padding: 8px 6px; border-radius: 10px; background: none; font-weight: 650; }
+.ride button:hover, #shop-tabs button:hover { background: rgb(255 240 215 / .10); }
+.ride button[aria-pressed="true"] { background: #fff3dc; color: #2b170b; }
+#shop-tabs { padding: 0; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 rgb(255 240 215 / .22); }
+#shop-tabs button { border-radius: 8px 8px 0 0; color: #e6cfb2; } #shop-tabs button[aria-pressed="true"] { color: #fff; box-shadow: inset 0 -3px 0 var(--hot); }
+#shop-items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(255 240 215 / .3) transparent; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 2px; } .cards[hidden] { display: none; }
+.cards button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px 11px; border-radius: 12px; text-align: left; background: rgb(255 240 215 / .10); }
+.cards button:hover { background: rgb(255 240 215 / .18); }
+.cards button[aria-pressed="true"] { background: #fff3dc; color: #2b170b; }
+.cards canvas, .cards i { position: static; pointer-events: none; display: block; flex: none; width: 100%; height: 40px; margin-bottom: 5px; object-fit: contain; }
+.cards svg { height: 100%; } .cards .swatch { display: flex; border-radius: 8px; overflow: hidden; } .swatch u { flex: 1; } .swatch u:first-child { flex: 2.4; }
+.cards b { font-weight: 700; line-height: 1.2; } .cards span { font-size: 13px; line-height: 1.3; opacity: .85; }
+#shop footer { display: flex; flex: none; gap: 8px; } #shop footer button { flex: 1; min-height: 52px; padding: 8px 10px; border-radius: 14px; font-weight: 700; font-size: 16px; line-height: 1.15; }
+#joke { background: #ffd49a; color: #2b170b; } #joke:hover { background: #ffe2bb; }
+
 .touch { display: none; }
 @media (pointer: coarse) {
   .keys { display: none; }
@@ -183,6 +220,7 @@ dt { font-weight: 700; color: var(--warm); }
   span.touch { display: inline; }
   #hide { display: none; }
   #tools { align-items: flex-start; align-content: flex-start; flex-wrap: wrap; justify-content: center; padding-top: max(84px, calc(env(safe-area-inset-top) + 70px)); }
+  #tools button { min-height: 44px; }
   #pads { display: flex; gap: 12px; align-items: flex-end; justify-content: flex-end; padding: var(--pad); padding-bottom: max(26px, env(safe-area-inset-bottom)); }
   #pads button { width: 74px; height: 74px; border-radius: 50%; background: rgb(var(--ink) / .5); font-weight: 650; touch-action: none; }
   #pads button:active { background: var(--hot); color: #200c02; }
@@ -207,10 +245,33 @@ dt { font-weight: 700; color: var(--warm); }
 @media (max-width: 640px) and (pointer: coarse) {
   /* The run name and trail map need the left side, so the buttons stack on the right. */
   #tools { padding-top: max(110px, calc(env(safe-area-inset-top) + 96px)); }
+  /* Callouts keep clear of the buttons: below the rows, or beside the column. */
+  #callouts { top: max(272px, calc(env(safe-area-inset-top) + 258px)); }
+  [data-mountain="wolf-creek"] #callouts { top: 24vh; right: 132px; } [data-mountain="wolf-creek"] .callout { flex-wrap: wrap; justify-content: center; text-align: center; column-gap: 12px; row-gap: 0; }
   [data-mountain="wolf-creek"] #tools { flex-flow: column nowrap; justify-content: flex-start; align-items: flex-end; padding-top: max(104px, calc(env(safe-area-inset-top) + 90px)); }
 }
 @media (max-height: 430px) {
-  .picks { flex-direction: row; } .picks .pick button { grid-template-columns: 1fr; padding: 8px 12px; } .picks svg { display: none; } .picks .pick b { font-size: 16px; } .picks .pick span { font-size: 12px; }
+  @media (pointer: coarse) { #callouts { top: max(136px, calc(env(safe-area-inset-top) + 122px)); } }
+  @media (pointer: coarse) { [data-mountain="wolf-creek"] #tools { justify-content: flex-end; padding-left: calc(var(--pad) + 170px); } }
+  @media (pointer: coarse) and (max-width: 790px) { [data-mountain="wolf-creek"] #callouts { top: max(188px, calc(env(safe-area-inset-top) + 174px)); } }
+  .picks { display: grid; grid-template-columns: auto auto; justify-content: start; } .picks .peaks { grid-row: 2; grid-column: 1 / 3; } .picks .together { grid-row: 1; grid-column: 2; }
+  .picks .pick button { grid-template-columns: 1fr; padding: 7px 12px; white-space: nowrap; } .picks svg { display: none; } .picks .pick b { font-size: 16px; } .picks .pick span { font-size: 12px; }
   #resort svg { width: 96px; margin-top: 4px; }
   dl.touch { display: none; } h1 br { display: none; } h1 { font-size: 46px; } }
+@media (max-aspect-ratio: 4/5) {
+  #shop { --side: 0px; }
+  #shop-panel { top: auto; left: 0; width: auto; gap: 10px; padding: 12px 14px max(14px, env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
+  #shop-items { flex: none; overflow: visible; }
+  .cards { display: flex; margin: 0 -14px; padding: 2px 14px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .cards::-webkit-scrollbar { display: none; }
+  .cards button { flex: none; width: 142px; min-height: 116px; } .cards span { display: none; }
+  #bubble, #bubble-room { left: 14px; right: 14px; width: auto; } #bubble { font-size: 16px; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 4/5) {
+  #shop { --side: clamp(300px, 44vw, 380px); }
+  #shop-panel { gap: 7px; padding-top: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .cards span { display: none; } .cards canvas, .cards i { height: 30px; margin-bottom: 3px; } .cards button { padding: 8px 10px; }
+  #shop footer button { min-height: 46px; font-size: 15px; } .cards b, .ride button, #shop-tabs button { font-size: 14px; }
+  #bubble { font-size: 14px; padding: 7px 14px 9px; } #bubble small { display: inline; margin-right: 4px; } #bubble p { display: inline; min-height: 0; } #bubble-room { height: 62px; } #bubble, #bubble-room { top: 10px; width: calc(100vw - var(--side) - 36px); }
+}
+@media (prefers-reduced-motion: reduce) { #bubble.pop { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .callout { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 1; } } }

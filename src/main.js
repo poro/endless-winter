@@ -12,6 +12,8 @@ import { Chairs } from './lifts.js';
 import { Zen } from './zen.js';
 import { Skiers } from './skiers.js';
 import { Multiplayer } from './multiplayer.js';
+import { Shop } from './shop.js';
+import { loadLook, saveLook, find } from './gear.js';
 import { Camera } from './camera.js';
 import { Renderer } from './renderer.js';
 import { Input } from './input.js';
@@ -21,7 +23,7 @@ import { Hud } from './hud.js';
 import { weather } from './weather.js';
 import { nameTrick } from './tricks.js';
 import { lantern } from './models.js';
-import { clamp, mix, add, mul, mad, rand, ease, cross, noise1 } from './math.js';
+import { clamp, mix, add, sub, mul, mad, rand, ease, cross, norm, lerp3, noise1 } from './math.js';
 
 const STEP = 1 / 120, HZ = { avalanche: 'avalanche', snowmobile: 'sled', sled: 'sled', bigfoot: 'yeti', yeti: 'yeti' };
 const params = new URLSearchParams(location.search);
@@ -44,6 +46,9 @@ function boot() {
   const cam = new Camera(), audio = new Audio(), score = new Score(), hud = new Hud();
   const locked = params.has('demo'), stats = { frames: 0, wipes: 0, landed: 0, tricks: [], events: {} };
   let title = !locked, time = 0, frost = 0, slow = 1, slowFor = 0, lookFor = 0, paused = false, hidden = false, last = performance.now(), ready = false, saveIn = 5, lastD = 0, sector = 0, lapNo = 0, inp = null, light = params.get('light'), menu = false, move = '';
+  // What you picked at the shop. paint: the multiplayer jacket colour while that is on. stay: already seen this shop zone.
+  const look = loadLook();
+  let paint = null, stay = false, wear = null, hinted = false;
 
   const veil = (on) => document.getElementById('veil').classList.toggle('on', on);
   const zen = new Zen(world, rider, chairs, hazards, cam, null, {
@@ -62,7 +67,8 @@ function boot() {
   const findStart = () => { startAt = Object.hasOwn(world.zones, params.get('zone') ?? '') ? world.findZone(params.get('zone')) + 130 : Number(params.get('d')) || 0; };
   findStart();
   hud.place(place);
-  rider.mode = params.get('mode') === 'ski' ? 'ski' : 'snowboard';
+  rider.mode = params.has('mode') ? (params.get('mode') === 'ski' ? 'ski' : 'snowboard') : (!locked && look.craft) || 'snowboard';
+  look.craft = rider.mode; rider.look = look; rider.jacket = jacket();
   hazards.only = HZ[params.get('force')] || null;
   if (hazards.only) hazards.next[hazards.only] = 2.5;
   hud.mode(rider.mode);
@@ -170,11 +176,14 @@ function boot() {
     if (n > lapNo) { lapNo = n; note(`Lap ${n + 1}`, `Back on top at ${hud.unit.alt(place.elevation.top)}`, 'big'); }
     else note(z.name, lift ? `Under the ${/Lift|Chair|Express$/.test(lift) ? lift : lift + ' chair'}` : '', 'soft');
   }
+  /** The jacket to draw: the chosen outfit, unless a multiplayer colour was picked after it. null: the original one. */
+  function jacket() { return look.outfit && !look.dye ? find('outfit', look.outfit).kit.jacket : paint; }
   function setMode(m, quiet) {
     if (rider.mode === m) return;
     if (['wipe', 'caught'].includes(rider.state)) return;
     if (rider.grab >= 0) rider.grab = -1;
     rider.mode = m;
+    look.craft = m; saveLook(look);
     hud.mode(m);
     if (!title && !quiet) { note(m === 'ski' ? 'Skis on' : 'Strapped in', m === 'ski' ? 'Quick edges, fast tuck' : 'Deep carves, big pop', 'soft'); audio.puff(0.6, 1800, 0.2); }
   }
@@ -194,6 +203,8 @@ function boot() {
   const input = new Input(canvas, {
     key(code) {
       if (code === 'KeyN') return mute();
+      if (shop.open) return shop.key(code);
+      if (code === 'KeyB') return visit();
       if (code === 'KeyH') return hud.toggle();
       if (title) {
         if (code === 'KeyM' || KEYS_PICK.includes(code)) { audio.start(); setMode(other()); } else if (code === 'Enter' || code === 'Space') { begin(); input.consumeJump(); }
@@ -214,16 +225,57 @@ function boot() {
   for (const b of document.querySelectorAll('[data-mode-pick]')) b.addEventListener('click', (e) => { setMode(b.dataset.modePick); if (e.detail > 1) begin(); });
   for (const b of document.querySelectorAll('[data-mountain-pick]')) b.addEventListener('click', () => { audio.start(); setMountain(b.dataset.mountainPick); });
   click('go', () => begin()); click('mute', mute); click('hide', () => hud.toggle()); click('mode', () => setMode(other())); click('pause', () => pause(!paused)); click('resume', () => pause(false)); click('restart', () => { pause(false); reset(); });
+  click('shop-open', visit); click('shop-title', visit);
   click('lift', () => zen.startLift()); click('dropin', () => zen.dropIn());
-  document.addEventListener('visibilitychange', () => { hidden = document.hidden; last = performance.now(); score.save(); if (audio.ctx && !paused) hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
+  document.addEventListener('visibilitychange', () => { hidden = document.hidden; last = performance.now(); score.save(); if (audio.ctx && (!paused || shop.open)) hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload(); });
+
+  // --- The Ski & Bow Rack ---
+  function visit() { audio.start(); if (ready && !menu) shop.enter(); }
+  const shop = new Shop({
+    renderer, audio, look, jacket,
+    changed() { saveLook(look); rider.jacket = jacket(); mp.dressed(); },
+    /** The slope as it was left, seen k of the way towards the nearest shop door. */
+    world(k) {
+      const b = cam.basis(time), near = world.shops(Math.floor(rider.d / world.zlen)).find((s) => Math.hypot(s.x - rider.pos[0], s.d - rider.d) < 60);
+      const to = near ? [near.x - near.side * 5, near.y + 2.6, -near.d + 5] : add(rider.pos, [0, 0.9, 0]), eye = lerp3(b.eye, to, (near ? 0.45 : 0.35) * k), gap = sub(to, eye);
+      eye[1] = Math.max(eye[1], world.height(eye[0], -eye[2]) + 1);
+      const fwd = norm(lerp3(b.fwd, norm(gap), k * 0.9)), right = norm(cross(fwd, [0, 1, 0]));
+      draw(k > 0 ? { basis: () => ({ eye, fwd, right, up: cross(right, fwd) }), fov: cam.fov * (1 - 0.14 * k), motion: [0, 0, 0] } : cam);
+    },
+    enter() { input.release(); input.consumeJump(); stay = true; if (audio.ctx) audio.ctx.resume(); audio.bell(); },
+    leave() {
+      last = performance.now(); input.release(); input.consumeJump();
+      rider.safe = Math.max(rider.safe, 2);
+      wear = look.craft; suit();
+      if (paused && audio.ctx) audio.ctx.suspend();
+      renderer.avg = 14;
+    },
+  });
+  /** Change to the craft picked at the shop, once the rider is on their feet. */
+  function suit() {
+    if (!wear || ['wipe', 'caught'].includes(rider.state)) return;
+    const m = wear; wear = null; setMode(m, true);
+  }
+  /** Riding or stopping in a shop zone opens the shop, once per visit to the zone. */
+  function shopZone() {
+    for (const s of world.shops(Math.floor(rider.d / world.zlen))) {
+      const q = Math.hypot(rider.pos[0] - s.pad.x, rider.d - s.pad.d);
+      if (q > s.pad.r + 2) stay = false;
+      else if (q < s.pad.r && !stay && (rider.state === 'ride' || rider.state === 'rest')) return shop.enter();
+      if (!hinted && s.d - rider.d < 85 && s.d > rider.d && !zen.active) { hinted = true; note('Ski & Bow Rack', 'Ride into the glowing ring to shop', 'soft'); }
+    }
+  }
 
   const mp = new Multiplayer({
     params, seed: world.seed, max: quality > 0.8 ? 10 : quality > 0.5 ? 6 : 4,
     place: () => place,
-    look: (c) => { rider.jacket = c; },
+    look: (c) => { paint = c; rider.jacket = jacket(); },
+    dye: () => { look.dye = true; saveLook(look); rider.jacket = jacket(); },
+    tint: () => (look.outfit && !look.dye ? find('outfit', look.outfit).hex[0] : null),
+    kit: () => ({ s: look.ski, b: look.board, o: look.outfit, h: look.head }),
     frozen: (on) => { menu = on; input.release(); last = performance.now(); },
-    sample: () => ({ lobby: title, r: rider, pos: zen.phase === 'lift' && rider.seatK >= 1 ? zen.seat.pos : rider.pos, slow: paused || menu || hidden ? 0 : slow, score: title ? 0 : score.total, trick: move,
+    sample: () => ({ lobby: title, r: rider, pos: zen.phase === 'lift' && rider.seatK >= 1 ? zen.seat.pos : rider.pos, slow: paused || menu || hidden || shop.open ? 0 : slow, score: title ? 0 : score.total, trick: move,
       state: zen.phase === 'lift' ? 'lift' : zen.phase === 'unloading' ? 'air' : { wipe: 'bail', caught: 'bail', air: 'air', grind: 'grind', rest: 'rest' }[rider.state] || 'ride' }),
   });
 
@@ -243,6 +295,13 @@ function boot() {
   /** Loading zones breathe a little and send up sparks, so that they can be seen from up the run. */
   function beacons(dt) {
     const k = Math.floor(rider.d / world.zlen);
+    for (const z of [k, k + 1]) for (const { pad: p } of world.shops(z)) {
+      const dd = p.d - rider.d;
+      if (dd < -30 || dd > 170) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2.2), top = world.height(p.x, p.d + p.r) + 4.7;
+      for (const s of [-1, 1]) spray.glow([p.x + s * 3.2, top, -p.d - p.r - 0.5], 2 + 0.9 * pulse, 0.3 + 0.2 * pulse);
+      if (Math.random() < dt * 30 * quality) { const a = rand(0, 6.28); spray.add([p.x + Math.cos(a) * p.r, world.height(p.x, p.d) + 0.2, -p.d + Math.sin(a) * p.r], [0, rand(0.7, 1.7), 0], rand(0.9, 1.8), 0.045, 0, 1, 3); }
+    }
     for (const z of [k, k + 1]) for (const p of world.pads(z)) {
       const dd = p.d - rider.d;
       if (dd < -30 || dd > 170) continue;
@@ -323,6 +382,7 @@ function boot() {
     }
     chairs.step(dt);
     zen.step(dt, auto);
+    if (wear) suit();
     skiers.step(dt, zen.phase === 'lift' && zen.t > 1, rider);
     rider.animate(dt, inp || idle);
     if (rider.state === 'wipe') score.combo = 1;
@@ -344,6 +404,7 @@ function boot() {
     terrain.update(rider.d, zen.phase === 'whisk' ? 14 : up ? 4 : 2.5);
 
     if (title) return;
+    if (!locked) shopZone();
     move = '';
     hud.zen(zen.active ? zenText() : null);
     if (zen.active) { hud.danger(null); hud.live(''); return; }
@@ -368,7 +429,7 @@ function boot() {
 
   const ahead = terrain.ahead;
   let drawn = 0;
-  function draw() {
+  function draw(lens = cam) {
     const y = hazards.yeti, d = rider.d;
     const bodies = [{ key: 'rider', builder: body.update(rider, time), origin: rider.pos, show: true, white: rider.white }];
     if (y) bodies.push({ key: 'yeti', builder: y.build(), origin: y.pos, show: true, shells: 14 });
@@ -381,7 +442,7 @@ function boot() {
     if (zen.seat?.matrix) seats.push({ pos: zen.seat.top, matrix: zen.seat.matrix });
     if (rig) bodies.push(rig);
     chairs.update(d, terrain.back - 1, seats.map((s) => s.pos));
-    renderer.render({ cam, time, d, terrain, tracks, spray, chairs, seats, bodies, pal, lamps, frost, sleds: hazards.sleds, puffs: hazards.avalanche || { n: 0 }, focus: rider.pos, rush: title ? 0 : clamp((rider.speed - 21) / 15) });
+    renderer.render({ cam: lens, time, d, terrain, tracks, spray, chairs, seats, bodies, pal, lamps, frost, sleds: hazards.sleds, puffs: hazards.avalanche || { n: 0 }, focus: rider.pos, rush: title ? 0 : clamp((rider.speed - 21) / 15) });
   }
 
   function frame(now) {
@@ -397,6 +458,7 @@ function boot() {
       cam.snap(rider, world, { title });
       document.body.classList.add('ready');
     }
+    if (shop.open) { shop.frame(clamp(ms / 1000, 0.001, 0.05)); renderer.adapt(ms); return; }
     if (paused || menu) return;
     const dt = clamp(ms / 1000, 0.001, 0.05);
     tick(dt);
@@ -427,8 +489,13 @@ function boot() {
     /** Multiplayer: the live connection and everyone the relay has told us about. */
     mp: {
       get connected() { return mp.connected; }, get room() { return mp.room; }, get id() { return mp.id; }, get remoteCount() { return mp.ghosts.all.size; },
-      get remotes() { return mp.riders.map((g) => ({ id: g.id, name: g.name, position: g.pos && [...g.pos], state: g.live, craft: g.r.mode, color: g.color, score: g.score, trick: g.trick, visible: !!g.body })); },
+      get remotes() { return mp.riders.map((g) => ({ id: g.id, name: g.name, position: g.pos && [...g.pos], state: g.live, craft: g.r.mode, color: g.color, score: g.score, trick: g.trick, look: g.r.look && { ...g.r.look }, visible: !!g.body })); },
       enable: () => mp.enable(), disable: () => mp.disable(), join: (code) => mp.join(code),
+    },
+    /** The Ski & Bow Rack: open(), close(), choose('ski' | 'board' | 'outfit' | 'head', id), craft('ski' | 'snowboard'), joke(). */
+    shop: {
+      get open() { return shop.open; }, get phase() { return shop.phase; }, get look() { return { ...look }; }, get jokes() { return shop.told; }, get left() { return shop.deck.left.length; },
+      enter: () => { visit(); return shop.open; }, close: () => shop.leave(), choose: (kind, id) => shop.choose(kind, id), craft: (c) => shop.craft(c), joke: () => { shop.tell(); return shop.joke; }, get spots() { const k = Math.floor(rider.d / world.zlen); return [...Array(12)].flatMap((_, i) => world.shops(k + i)); },
     },
     /** Lift rides and rests. startLift and startRest leave the title screen first if need be. */
     zen: {

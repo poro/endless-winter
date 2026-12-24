@@ -78,7 +78,7 @@ export class Terrain {
       for (const p of list) {
         p.gy ??= world.height(p.x, p.d);
         inst.set([p.x - o[0], p.gy - o[1] - (type[0] === 'p' ? 0.15 : 0), -p.d - o[2], p.s, p.yaw, p.tint, mod(p.x * 0.37, 1), 0], k++ * INST);
-        const r0 = Math.round((p.d - d0) / dd), u = p.x - world.center(p.d), c0 = this.column(u), rad = type === 'cabin' ? 6 : type === 'lodge' ? 11 : type === 'sign' ? 1.2 : isTree(type) ? 2.4 * p.s : 1.7 * p.s, R = Math.min(Math.ceil(rad / dd), 9);
+        const r0 = Math.round((p.d - d0) / dd), u = p.x - world.center(p.d), c0 = this.column(u), rad = type === 'cabin' ? 6 : type === 'lodge' || type === 'shop' ? 11 : type === 'sign' ? 1.2 : isTree(type) ? 2.4 * p.s : 1.7 * p.s, R = Math.min(Math.ceil(rad / dd), 9);
         for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) {
           if (r < 0 || r >= rows || c < 0 || c >= C) continue;
           const q = Math.hypot((r - r0) * dd, cols[c] - u) / rad;
@@ -94,7 +94,7 @@ export class Terrain {
     gl.bindBuffer(gl.ARRAY_BUFFER, s.inst);
     gl.bufferData(gl.ARRAY_BUFFER, inst, gl.DYNAMIC_DRAW);
     s.extra = extra.k ? mesh(gl, extra.attrs(), extra.index()) : null;
-    Object.assign(s, { i, o, groups, signs: props.filter((p) => p.label) });
+    Object.assign(s, { i, o, groups, signs: props.filter((p) => p.label), shops: props.filter((p) => p.shop) });
     this.live.set(i, s);
   }
   column(u) {

@@ -167,6 +167,28 @@ export class Audio {
     out.connect(this.master);
   }
   burp() { if (!this.ctx) return; const t = this.ctx.currentTime; for (let i = 0; i < 16; i++) this.note(78 - i * 1.6 + rand(-6, 6), t + i * 0.036, 0.16, 0.06, 'sawtooth'); }
+  /** A short noise burst through a high-pass: sticks on a cymbal, or a snare. */
+  hiss(at, power, freq, len) {
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.white; f.type = 'highpass'; f.frequency.value = freq;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(power, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0006, at + len);
+    s.connect(f).connect(g).connect(this.master); s.start(at, rand(0, 2), len + 0.1);
+  }
+  /** After a punchline: ba-dum-tss, and by turns a chuckle, a sad trombone or a groaning crowd. */
+  joke(n = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + 0.12, drum = (at, f, a) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f * 0.55, at + 0.16); g.gain.setValueAtTime(a, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.22); o.connect(g).connect(this.master); o.start(at); o.stop(at + 0.25); this.hiss(at, a * 0.35, 1800, 0.10); };
+    drum(t, 210, 0.42); drum(t + 0.17, 150, 0.46);
+    this.hiss(t + 0.42, 0.20, 6200, 0.95); drum(t + 0.42, 82, 0.5); [3140, 4270, 5380].forEach((f, i) => this.note(f, t + 0.42, 0.012 / (i + 1), 0.7, 'square'));
+    const voice = (at, f0, f1, len, a, form) => { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, at); o.frequency.linearRampToValueAtTime(f1, at + len); f.type = 'bandpass'; f.Q.value = 2.2; f.frequency.setValueAtTime(form, at); f.frequency.linearRampToValueAtTime(form * 0.62, at + len); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(a, at + len * 0.22); g.gain.exponentialRampToValueAtTime(0.001, at + len); o.connect(f).connect(g).connect(this.master); o.start(at); o.stop(at + len + 0.02); };
+    if (n % 3 === 1) for (let i = 0; i < 5; i++) voice(t + 1.0 + i * 0.17, 178 - i * 9, 128 - i * 7, 0.14, 0.30 - i * 0.035, 720);                    // ho ho ho
+    else if (n % 3 === 2) [233, 220, 207.6, 185].forEach((f, i) => voice(t + 1.0 + i * 0.30, f, i === 3 ? f * 0.93 : f, i === 3 ? 0.9 : 0.27, 0.20, 900)); // wah wah
+    else for (const f of [112, 141, 168, 203]) voice(t + 0.95 + rand(0, 0.12), f * rand(1.05, 1.15), f * 0.72, 1.15, 0.13, 620);                           // everybody groans
+  }
+  /** New gear off the rack. */
+  swap() { if (!this.ctx) return; const t = this.ctx.currentTime; this.hiss(t, 0.05, 2600, 0.12); this.note(660, t + 0.03, 0.05, 0.16, 'triangle'); this.note(990, t + 0.09, 0.05, 0.22, 'triangle'); }
+  /** The bell over the shop door. */
+  bell() { if (!this.ctx) return; const t = this.ctx.currentTime; [1568, 2093].forEach((f, i) => { this.note(f, t + i * 0.13, 0.06, 1.1); this.note(f * 2.76, t + i * 0.13, 0.018, 0.5); }); }
   /** Bell-like pentatonic pluck that climbs with the combo. */
   chime(step = 0) {
     if (!this.ctx) return;

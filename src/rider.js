@@ -255,12 +255,12 @@ export class Rider {
     if (this.safe > 0) return;
     const x = this.pos[0], d = this.d, y = this.pos[1], v = this.speed;
     for (const p of this.world.around(d, 5, 5)) {
-      const dx = x - p.x, dd = d - p.d, q = Math.hypot(dx, dd);
+      const dx = x - p.x, dd = d - p.d, q = p.box ? p.r + Math.hypot(Math.max(Math.abs(dx) - p.box, 0), Math.max(Math.abs(dd) - p.box, 0)) : Math.hypot(dx, dd); // round, or a square building
       if (q > p.r + 1.6) continue;
       p.gy ??= this.world.height(p.x, p.d);
       if (y > p.gy + p.top * 0.92) continue;
       if (q < p.r + 0.34) {
-        if (v > 8) return this.wipe({ sign: 'Read the trail sign up close', lodge: 'Straight into the lodge' }[p.type] ?? { p: 'Hugged a pine', s: 'Met a dead tree', r: 'Kissed a boulder', c: 'Nobody home', t: 'Lift tower, padded' }[p.type[0]]);
+        if (v > 8) return this.wipe({ sign: 'Read the trail sign up close', lodge: 'Straight into the lodge', shop: 'Shoplifted a whole wall' }[p.type] ?? { p: 'Hugged a pine', s: 'Met a dead tree', r: 'Kissed a boulder', c: 'Nobody home', t: 'Lift tower, padded' }[p.type[0]]);
         this.pos[0] += (dx / (q || 1)) * 0.2; this.vel = mul(this.vel, 0.8);
       } else if (v > 15 && !p.shaved && dd > 0) { p.shaved = true; this.emit('shave', { type: p.type }); }
     }

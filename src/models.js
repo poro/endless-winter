@@ -1,6 +1,7 @@
 // Mesh builder and every static model: pines, rocks, cabins, lifts, kickers, rails, snowmobile.
 // Vertex: position, normal, colour + gloss, and (u, v, snow cover, special).
 // special > 0: fur length in metres. -1: needles (cut out from u, v). <= -2: glows by -(special) - 1.
+import { shopZone } from './shopmodel.js';
 import { add, sub, mul, mad, dot, cross, norm, len, mix, clamp, rng, noise2, flat, TAU } from './math.js';
 
 export class Builder {
@@ -367,6 +368,7 @@ export function buildExtras(world, seg, origin) {
     b.tube(pts, pts.map(() => 0.035), DARK, { seg: 4, sub: 1, cap: false });
   }
   for (const p of world.pads(Math.floor((seg * 48 + 24) / world.zlen))) if (Math.floor(p.d / 48) === seg) loadingZone(b, world, p, at);
+  for (const s of world.shops(Math.floor((seg * 48 + 24) / world.zlen))) if (Math.floor(s.pad.d / 48) === seg) shopZone(b, world, s, at);
   return b;
 }
 /** Half the gap between the i-th pair of lanterns. */

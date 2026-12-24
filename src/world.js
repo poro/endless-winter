@@ -21,6 +21,7 @@ export class World {
     this.feats = new Map();
     this.propc = new Map();
     this.linec = new Map();
+    this.shopc = new Map();
     this.zk = undefined;
     // Lap mountains have their own gradient per sector: metres dropped before each sector starts.
     this.drops = null;
@@ -81,6 +82,7 @@ export class World {
     const s = Math.floor(d / SEG);
     for (let i = s - 1; i <= s + 1; i++)
       for (const f of this.features(i)) if (f.shape && d > f.d - f.before && d < f.d + 14) r.f.push(f);
+    r.s = this.shops(k);
     return r;
   }
 
@@ -99,6 +101,11 @@ export class World {
     // Wind-carved ribs along the edges of exposed runs.
     if (r.wind) y += r.wind * ss(0.3, 0.85, Math.abs(q)) * (0.42 - Math.abs(noise2(x / 8 + d / 21, d / 30, 12))) * 1.7;
     for (const f of r.f) y += f.shape(x, d);
+    // The shop stands on a terrace that blends into the hill.
+    for (const s of r.s) {
+      const q = Math.hypot(Math.max(Math.abs(x - s.x) - 10.5, 0), Math.max(Math.abs(d - s.d) - 10.5, 0));
+      if (q < 9) y = mix(s.y, y, ss(0, 9, q));
+    }
     return y;
   }
   height(x, d) { return this.rowHeight(this.row(d), x); }
@@ -223,6 +230,40 @@ export class World {
     return l.pads;
   }
 
+  /** The Ski & Bow Rack in zone number k: beside the run, clear of both lanes, jumps and the lift. pad: its shop zone on the snow. */
+  shops(k) {
+    let list = this.shopc.get(k);
+    if (list) return list;
+    this.shopc.set(k, (list = [])); // also stops the height lookups below from asking again
+    const spec = this.m.shop, want = !spec || k < 0 ? null : k === 0 ? spec.first : this.zoneType(k) === spec.zone ? spec.at : null;
+    if (want === null) return list;
+    const line = this.line(k), home = this.zones[this.zoneType(k)];
+    let best = null, top = -1e9;
+    for (let j = -80; j <= 80; j += 8) {
+      const d = k * this.zlen + want + j, s = Math.floor(d / SEG), into = d - s * SEG;
+      if (into < 14 || into > 34 || k === 0 && d < 92) continue;
+      const near = [-2, -1, 0, 1].flatMap((i) => this.features(s + i));
+      for (const side of [-1, 1]) for (const u of [24, 27, 30, 33, 37, 41]) {
+        if (line && side === line.side) continue;
+        const x = this.center(d) + side * u, pad = { x: x - side * 14.5, d: d - 9.5, r: 3.5 };
+        let room = 99, bad = 0;
+        for (let t = -16; t <= 16; t += 8) for (const n of [0, 1]) room = Math.min(room, Math.abs(this.lane(d + t, n) - x) - 13, Math.abs(this.lane(pad.d + t / 2, n) - pad.x) - 5.5);
+        for (const f of near) {
+          if (f.type === 'cliff') { if (Math.abs(f.d - d) < 34) bad += 60; continue; }
+          const len = f.type === 'rail' ? f.len : 0;
+          if (Math.abs(f.x - x) < 15 && f.d + len > d - 38 && f.d < d + 14) bad += 40;
+          if (Math.abs(f.x - pad.x) < 7 && f.d + len > pad.d - 34 && f.d < pad.d + 8) bad += 40;
+        }
+        if (home.lodge && side < 0 && Math.abs(d - k * this.zlen - 314) < 30) bad += 60;
+        const score = clamp(room, -20, 5) * 4 - bad - Math.abs(j) * 0.08 - u * 0.5;
+        if (score > top) { top = score; best = { x, d, side, yaw: side < 0 ? 0 : Math.PI / 2, pad, k }; }
+      }
+    }
+    best.y = this.height(best.x, best.d - 6); // level with the snow at its front door
+    list.push(best);
+    return list;
+  }
+
   /** Solid scenery in segment i: { type, x, d, r (hit radius), top, s (scale), yaw, tint }. */
   props(i) {
     let list = this.propc.get(i);
@@ -233,7 +274,7 @@ export class World {
     const d0 = i * SEG, r = rng(i, this.seed + 90), near = [-1, 0, 1].flatMap((k) => this.features(i + k)), home = this.zones[this.zone(d0 + 24)];
     const laneA = [], laneB = [];
     for (let k = 0; k <= 8; k++) { laneA.push(this.lane(d0 + k * 6, 0)); laneB.push(this.lane(d0 + k * 6, 1)); }
-    const zi = Math.floor((d0 + 24) / this.zlen), lap = this.m.order === 'lap', line = this.line(zi), pads = this.pads(zi);
+    const zi = Math.floor((d0 + 24) / this.zlen), lap = this.m.order === 'lap', line = this.line(zi), pads = this.pads(zi), shops = this.shops(zi);
     const free = (x, d, m) => {
       if (line) {
         // Nothing grows under the ropes or on a loading zone.
@@ -241,6 +282,8 @@ export class World {
         if (Math.abs(x - mix(line.towers[k].x, line.towers[k + 1].x, u - k)) < 4.6 + m) return false;
         for (const p of pads) if (Math.abs(x - p.x) < 5 + m && d > p.d - 22 && d < p.d + 8) return false;
       }
+      // Keep the shop, its zone and the view of it open.
+      for (const s of shops) if (Math.abs(x - s.x) < 13 + m && d > s.d - 40 && d < s.d + 13 + m || Math.abs(x - s.pad.x) < 6 + m && d > s.pad.d - 26 && d < s.pad.d + 8 + m) return false;
       const q = clamp(Math.round((d - d0) / 6), 0, 8);
       if (Math.abs(x - laneA[q]) < 4 + m || Math.abs(x - laneB[q]) < 3 + m || d < 60 && Math.abs(x) < 16) return false;
       for (const f of near) {
@@ -251,6 +294,7 @@ export class World {
       for (const p of list) if (Math.hypot(p.x - x, p.d - d) < p.r + m + 0.6) return false;
       return true;
     };
+    for (const s of shops) if (Math.floor(s.d / SEG) === i) list.push({ type: 'shop', x: s.x, d: s.d, r: 9, top: 6.6, s: 1, yaw: s.yaw, tint: 1, box: 7.15, shop: s });
     if (home.lift) {
       const td = d0 + 24, side = line.side;
       list.push({ type: 'tower', x: this.center(td) + side * 21, d: td, r: 0.75, top: 13, s: 1, yaw: 0, tint: 1, line: line.name });
