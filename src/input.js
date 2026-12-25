@@ -1,4 +1,4 @@
-// Keyboard, mouse and touch, reduced to one small record the physics reads.
+// Keyboard, mouse, touch and tilt, reduced to one small record the physics reads.
 import { clamp } from './math.js';
 
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', KeyQ: 'corkL', KeyE: 'corkR', KeyC: 'look' };
@@ -7,6 +7,7 @@ const GRAB = ['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'KeyO'], DIGIT = ['Digit1'
 export class Input {
   constructor(el, on) {
     this.held = new Set(); this.btn = new Set(); this.jumpAt = -1; this.latched = false; this.drag = null; this.nextGrab = 0;
+    this.tilt = null; // a Tilt, once there is one
     this.scenic = null; // while set, dragging looks around: { dx, dy } in pixels
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, [role="dialog"]')) return;
@@ -70,6 +71,7 @@ export class Input {
   /** Turn look-around dragging on or off. */
   look(on) { if (!!this.scenic === on) return; this.scenic = on ? { dx: 0, dy: 0 } : null; this.drag = null; }
 
+  /** tuck and brake: true or false, or how much (0 to 1) from tilt. */
   read(air) {
     const on = (a) => [...this.held].some((k) => KEYS[k] === a), g = this.drag;
     let steer = (on('right') ? 1 : 0) - (on('left') ? 1 : 0), up = on('up'), down = on('down');
@@ -77,10 +79,13 @@ export class Input {
       if (Math.abs(g.dx) > 0.14) steer = clamp(steer + g.dx, -1, 1);
       if (air) { up ||= g.dy < -0.75; down ||= g.dy > 0.75; } else down ||= g.dy > 0.95;
     }
+    // Tilt fills in whatever the hands are not already doing.
+    const lean = this.tilt?.enabled ? this.tilt.read() : null, tuck = up && !air || this.btn.has('tuck'), brake = down && !air, free = lean && !tuck && !brake;
+    if (lean && !steer) steer = lean.steer;
     let grab = [...this.held].reduce((a, k) => Math.max(a, GRAB.indexOf(k), DIGIT.indexOf(k)), -1);
     if (this.btn.has('grab')) grab = this.nextGrab;
     return {
-      steer, tuck: up && !air || this.btn.has('tuck'), brake: down && !air, jump: performance.now() - this.jumpAt < 150,
+      steer, tuck: tuck || !!free && !air && lean.tuck, brake: brake || !!free && !air && lean.brake, jump: performance.now() - this.jumpAt < 150,
       flip: air ? (up ? 1 : 0) - (down ? 1 : 0) : 0, cork: (on('corkR') ? 1 : 0) - (on('corkL') ? 1 : 0), grab, look: on('look'),
     };
   }

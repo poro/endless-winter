@@ -63,6 +63,7 @@
     <button id="mode" aria-label="Switch between snowboard and skis">Snowboard</button>
     <button id="pause">Pause</button>
     <button id="mute" aria-pressed="false">Sound on</button>
+    <span class="tilt" role="group" aria-label="Tilt controls"><button type="button" data-tilt aria-pressed="false">Tilt Off</button><button type="button" data-zero aria-label="Make this angle neutral" hidden>Zero</button></span>
     <button id="hide">Hide HUD</button>
   </div>
   <div id="pads">
@@ -129,7 +130,7 @@
       <div><dt>Drag up / down in the air</dt><dd>Frontflip / backflip</dd></div>
       <div><dt>Buttons</dt><dd>Tuck, grab, jump, ride the lift, shop</dd></div>
     </dl>
-    <div class="start"><button id="go" class="main"><span class="keys">Drop in</span><span class="touch">Drop in</span></button><div class="purse"></div></div>
+    <div class="start"><button id="go" class="main"><span class="keys">Drop in</span><span class="touch">Drop in</span></button><span class="tilt" role="group" aria-label="Tilt controls"><button type="button" data-tilt aria-pressed="false">Tilt Off</button><button type="button" data-zero aria-label="Make this angle neutral" hidden>Zero</button></span><div class="purse"></div><p id="tilt-note" role="status"></p></div>
   </main>
   <div id="mp" role="dialog" aria-modal="true" aria-labelledby="mp-h" inert>
     <div class="sheet">

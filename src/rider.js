@@ -73,19 +73,19 @@ export class Rider {
     // The board wants to run down the fall line; the banks of the valley steer you home.
     const down = Math.atan2(n[0], -n[2]), run = Math.atan2(w.center(d + 4) - w.center(d - 4), 8), home = mix(run, down, clamp(Math.hypot(n[0], n[2]) * 2));
     const off = Math.abs(x - row.c) - row.width;
-    this.heading += (this.steer * k.turn * (1 + p.carve) * (inp.brake ? 1.35 : 1) / (1 + v0 * 0.011) + clamp(wrapPi(home - this.heading), -1, 1) * (Math.abs(inp.steer) > 0.1 ? 0.35 : 1.25)) * h;
+    this.heading += (this.steer * k.turn * (1 + p.carve) * (1 + 0.35 * inp.brake) / (1 + v0 * 0.011) + clamp(wrapPi(home - this.heading), -1, 1) * (Math.abs(inp.steer) > 0.1 ? 0.35 : 1.25)) * h;
     if (off > 4) this.heading += wrapPi((x > row.c ? -0.75 : 0.75) + run - this.heading) * clamp(off / 26) * 2.4 * h;
     this.heading = run + clamp(wrapPi(this.heading - run), -1.25, 1.25);
 
     const f = flat([Math.sin(this.heading), 0, -Math.cos(this.heading)], n), s = cross(f, n);
     let vf = dot(this.vel, f), vs = dot(this.vel, s);
     // Edges turn sideways motion into forward motion and throw the rest away as spray.
-    const grip = k.grip * (1 + p.carve) * mix(1, 0.38, row.ice) * (inp.brake ? 0.55 : 1), before = Math.hypot(vf, vs);
+    const grip = k.grip * (1 + p.carve) * mix(1, 0.38, row.ice) * (1 - 0.45 * inp.brake), before = Math.hypot(vf, vs);
     vs *= Math.exp(-grip * h);
     vf += (before - Math.hypot(vf, vs)) * 0.82 * (vf < 0 ? -1 : 1);
     this.slip = Math.abs(vs);
-    this.tuck += ((inp.tuck ? 1 : 0) - this.tuck) * ease(6, h);
-    this.brake += ((inp.brake ? 1 : 0) - this.brake) * ease(7, h);
+    this.tuck += (+inp.tuck - this.tuck) * ease(6, h);
+    this.brake += (+inp.brake - this.brake) * ease(7, h);
     // Top speed goes with one over the root of the drag, so +8% speed takes a square. Snow is deep off the edges of the run, half as deep
     // in the middle where nobody grooms, and never on ice.
     const deep = Math.max(ss(-0.45 * row.width, 0, off), 0.5 * (1 - row.groom)) * (1 - row.ice), glide = (1 + p.speed) * (1 + p.powder * deep);
@@ -94,7 +94,7 @@ export class Rider {
     vs += -G * s[1] * 0.3 * h;
     if (this.boost > 0) vf += 6.5 * h;
     if (this.push > 0 && vf < 16) vf += 6 * Math.min(this.push / CRASH.push, 1) * h; // back up to speed after a crash, fading out
-    if (inp.brake) vf -= Math.min(12 * h, Math.max(vf - 5, 0));
+    if (inp.brake) vf -= Math.min(12 * inp.brake * h, Math.max(vf - 5, 0));
     if (vf < 5) vf += 6 * h;
     this.vel = add(mul(f, vf), mul(s, vs));
 

@@ -42,6 +42,8 @@ Pick on the start screen, or press **M** at any time.
 
 **Touch or mouse:** drag sideways to carve or spin, swipe up or tap to jump, drag up or down in the air to flip. Touch screens also get Tuck, Grab and Jump buttons, and **Ride lift** is always at hand.
 
+**Tilt (phones):** tap **Tilt Off** on the title screen or during a run to turn it on. Tilt left or right to carve, and to spin in the air. Tilt the top edge away from you to tuck, towards you to brake. However you hold the phone when you turn it on or drop in is neutral; **Zero** sets it again. Taps, drags and buttons still work and win over tilt. iPhones ask for motion access first, so after a reload the button reads **Enable Tilt** until you tap it or drop in. It needs https.
+
 **L does two jobs.** On the snow it calls the lift; in the air it is still the third grab. The lift waits about a sixth of a second first, so pressing L just before a take-off gives you the grab.
 
 ## Chairlifts and quiet moments
@@ -155,6 +157,7 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 - `src/zen.js`, `src/lifts.js`: lift rides, rests, chairs and ropes
 - `src/pack.js`: catching up with the other riders
 - `src/skiers.js`: the people you watch from the chair
+- `src/tilt.js`: motion sensors to steer, tuck and brake
 - `src/shop.js`, `src/shopmodel.js`: the Ski & Bow Rack: its view and controls, the building, the room and Gus
 - `src/progression.js`, `src/designer.js`: XP, levels, points, ownership and prices; the Design tab
 - `src/gear.js`, `src/jokes.js`: skis, boards, outfits and headgear; what Gus says
@@ -167,6 +170,7 @@ Combine them: `?demo&mode=ski&zone=cliffs` or `?demo&mountain=wolf-creek`.
 `window.__EW` is a playground, also used by automated checks. Besides the game objects it has:
 
 - `__EW.mp`: `connected`, `room`, `id`, `remoteCount`, `remotes` (id, name, position, state, craft, color, score, level, trick, custom, visible), `pips`, `gap` (metres to the nearest rider), `regrouping`, `regrouped`, `catchUp()`, `enable()`, `disable()`, `join(code)`
+- `__EW.tilt`: `enabled`, `state` (enabled, calibrated, neutral, roll, pitch, steer, tuck, brake, permission and more), `toggle()` (a promise), `calibrate()`, `feed(beta, gamma, angle)`: a reading in degrees without sensors, unsmoothed. It turns tilt on, and the first one is neutral
 - `__EW.wipe`: recovery thresholds and `last` (`sim` and `real` seconds of the last crash); `__EW.whiteout`: `cap`, `clear`, `frost`
 - `__EW.zen`: `state` (`ride`, `boarding`, `lift`, `unloading`, `rest`), `liftName`, `progress` (0 base to 1 top), `altitude`, `startLift()`, `dropIn()`, `startRest()`
 - `__EW.shop`: `open`, `phase`, `look`, `jokes`, `spots` (shops near you), `enter()`, `close()`, `choose(kind, id)` (kind is `ski`, `board`, `outfit` or `head`), `craft(mode)`, `joke()`

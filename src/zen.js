@@ -13,7 +13,7 @@ const cubic = (a, va, b, vb, T, s) => { const q = s * s, c = q * s; return (2 * 
 export function seatAt(pos, U, A) { return { pos: mad(pos, U, SEAT), matrix: frameMatrix(cross(A, U), U, A) }; }
 
 export class Zen {
-  /** on: board(line), rest(line or null), ride(summit: dropping in from the top of a lift), clack(), land(p, k), veil(shown), moved(), terrain() (is the snow here built?). */
+  /** on: board(line), rest(line or null), ride(summit: dropping in from the top of a lift), clack(), land(p, k), veil(shown), moved(), drop() (hopping off or riding on, by choice), terrain() (is the snow here built?). */
   constructor(world, rider, chairs, hazards, cam, input, on) {
     Object.assign(this, { world, rider, chairs, hazards, cam, input, on });
     this.winch = new Builder(200);
@@ -98,6 +98,7 @@ export class Zen {
   }
   /** Hop off the chair, or end a rest. Works at any point; while still boarding it waits for the seat. */
   dropIn() {
+    this.on.drop();
     if (this.phase === 'whisk' || this.phase === 'boarding') this.bail = true;
     else if (this.phase === 'lift') this.unload(false);
     else if (this.phase === 'unloading') this.vista = false;

@@ -19,6 +19,7 @@ import { loadLook, saveLook, find, decodeDesign, perksOf, PATTERNS } from './gea
 import { Camera } from './camera.js';
 import { Renderer, WHITEOUT } from './renderer.js';
 import { Input } from './input.js';
+import { Tilt } from './tilt.js';
 import { Audio } from './audio.js';
 import { Score } from './score.js';
 import { Hud } from './hud.js';
@@ -62,10 +63,11 @@ function boot() {
   const zen = new Zen(world, rider, chairs, hazards, cam, null, {
     board: () => { slowFor = lookFor = 0; audio.puff(0.6, 700, 0.8); },
     rest: () => { slowFor = lookFor = 0; },
-    ride: (summit) => { lastD = rider.d; sector = Math.floor(rider.d / world.zlen); lapNo = world.lap(rider.d).n; note('Drop in', summit ? 'Summit bonus' : '', 'soft'); audio.puff(0.5, 1500, 0.25); if (summit && earning() && time > summitAt) { summitAt = time + 45; prog.bonus(60, 80); } },
+    ride: (summit) => { lastD = rider.d; sector = Math.floor(rider.d / world.zlen); lapNo = world.lap(rider.d).n; if (summit) tilt.calibrate(); note('Drop in', summit ? 'Summit bonus' : '', 'soft'); audio.puff(0.5, 1500, 0.25); if (summit && earning() && time > summitAt) { summitAt = time + 45; prog.bonus(60, 80); } },
     clack: () => audio.clack(),
     land: (p, k) => { spray.burst(p, [0, 1.2, -2], Math.round(60 + 240 * k), 2.6, 1, 1.4); tracks.print(p[0], -p[2], 0, 0.75, 1.3, 0.9, 1); audio.land(k * 0.6); },
     veil,
+    drop: () => tilt.calibrate(),
     moved: () => { tracks.clear(); spray.clear(); lastD = rider.d; audio.puff(1, 420, 1.4); },
     terrain: () => snowReady(),
   });
@@ -231,6 +233,7 @@ function boot() {
     if (mode) setMode(mode, true);
     if (!title || !ready) return;
     title = false;
+    tilt.calibrate();
     hud.playing(true);
     reset();
     note('Drop in', rider.mode === 'ski' ? 'Skis' : 'Snowboard', 'soft');
@@ -256,7 +259,7 @@ function boot() {
       if (code === 'Space' && zen.active) { input.consumeJump(); zen.dropIn(); return; }
       if (code === 'KeyG') pack.ask('button');
       if (code === 'KeyM') setMode(other());
-      if (code === 'KeyR') reset();
+      if (code === 'KeyR') { tilt.calibrate(); reset(); }
       // L is also a grab: on the snow it calls the lift, in the air it stays a grab.
       if (code === 'KeyL') { if (rider.state === 'ride') zen.arm(); else if (zen.phase === 'rest') zen.startLift(); }
       if (code === 'KeyZ') { if (zen.phase === 'rest') zen.dropIn(); else zen.startRest(); }
@@ -264,10 +267,18 @@ function boot() {
     press: () => { audio.start(); if (paused) pause(false); },
   });
   zen.input = input;
+  const tilt = input.tilt = new Tilt({
+    change: () => hud.tilt(tilt.enabled, tilt.armed),
+    note: (a, b) => (title ? hud.hint(b ? `${a}. ${b}` : a, 4000) : hud.callout(a, b, 'soft')),
+  });
+  tilt.restore();
   const click = (id, fn) => document.getElementById(id).addEventListener('click', (e) => { fn(); e.currentTarget.blur(); });
   for (const b of document.querySelectorAll('[data-mode-pick]')) b.addEventListener('click', (e) => { setMode(b.dataset.modePick); if (e.detail > 1) begin(); });
   for (const b of document.querySelectorAll('[data-mountain-pick]')) b.addEventListener('click', () => { audio.start(); setMountain(b.dataset.mountainPick); });
-  click('go', () => begin()); click('mute', mute); click('hide', () => hud.toggle()); click('mode', () => setMode(other())); click('pause', () => pause(!paused)); click('resume', () => pause(false)); click('restart', () => { pause(false); reset(); });
+  click('go', () => { if (tilt.armed) tilt.enable(); begin(); }); click('mute', mute); click('hide', () => hud.toggle()); click('mode', () => setMode(other())); click('pause', () => pause(!paused)); click('resume', () => pause(false)); click('restart', () => { pause(false); tilt.calibrate(); reset(); });
+  // Nothing may come between the tap and toggle(): iOS only lets a tap ask for motion.
+  for (const b of document.querySelectorAll('[data-tilt]')) b.addEventListener('click', () => { tilt.toggle(); b.blur(); });
+  for (const b of document.querySelectorAll('[data-zero]')) b.addEventListener('click', () => { tilt.calibrate(); note('Tilt centered', '', 'soft'); if (title) hud.hint('Tilt centered', 1500); b.blur(); });
   click('shop-open', visit); click('shop-title', visit);
   click('lift', () => zen.startLift()); click('dropin', () => zen.dropIn()); click('catchup', () => pack.ask('button'));
   document.addEventListener('visibilitychange', () => { hidden = document.hidden; last = performance.now(); score.save(); if (prog.dirty) prog.save(); if (audio.ctx && (!paused || shop.open)) hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
@@ -540,6 +551,8 @@ function boot() {
   // Console playground, also used by the automated checks.
   window.__EW = {
     world, rider, hazards, cam, renderer, terrain, score, spray, tracks, pilot, stats, audio, input, draw, tick, reset, begin, setMode, setMountain, MOUNTAINS,
+    /** Tilt controls: enabled, state, toggle(), calibrate(), feed(beta, gamma, screenAngle) to play without sensors. */
+    tilt,
     get place() { return place; },
     get ready() { return ready; }, get inp() { return inp; }, get time() { return time; },
     pause: (p) => { paused = p; last = performance.now(); },

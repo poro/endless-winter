@@ -95,6 +95,14 @@ export class Hud {
     for (const b of document.querySelectorAll('[data-mode-pick]')) b.setAttribute('aria-pressed', String(b.dataset.modePick === m));
   }
   muted(m) { $('mute').textContent = m ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(m)); }
+  /** Every Tilt button and its Zero button. */
+  tilt(on, armed) {
+    for (const b of document.querySelectorAll('[data-tilt]')) { b.textContent = armed ? 'Enable Tilt' : on ? 'Tilt On' : 'Tilt Off'; b.setAttribute('aria-pressed', String(on)); }
+    for (const b of document.querySelectorAll('[data-zero]')) b.hidden = !on;
+    this.hint(armed ? 'Tap Tilt to enable motion' : '');
+  }
+  /** The line under the start button. */
+  hint(text, ms = 0) { clearTimeout(this.hintAt); $('tilt-note').textContent = text; if (ms) this.hintAt = setTimeout(() => this.hint(''), ms); }
 
   update(r, score, zone, alt) {
     this.set('speed', String(Math.round(r.speed * this.unit.speed)));

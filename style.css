@@ -111,6 +111,11 @@ button:focus-visible { outline: 2px solid var(--warm); outline-offset: 3px; }
 .playing:not(.cinematic) #tools button { pointer-events: auto; }
 #tools button:hover { background: rgb(var(--ink) / .8); }
 #pads { display: none; }
+.tilt { display: inline-flex; gap: 6px; }
+.start .tilt button { min-height: 44px; padding: 9px 18px; border-radius: 99px; background: rgb(var(--ink) / .58); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); font-weight: 650; }
+.start .tilt button:hover { background: rgb(var(--ink) / .8); }
+.start .tilt [data-tilt][aria-pressed="true"], #tools .tilt [data-tilt][aria-pressed="true"] { background: var(--warm); color: #2b170b; box-shadow: none; }
+#tilt-note { flex-basis: 100%; font-size: 14px; } #tilt-note:empty { display: none; }
 
 #paused { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; background: rgb(var(--ink) / .55); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .paused #paused { opacity: 1; visibility: visible; }
@@ -321,11 +326,16 @@ dt { font-weight: 700; color: var(--warm); }
   [data-mountain="wolf-creek"] #callouts { top: 24vh; right: 132px; } [data-mountain="wolf-creek"] .callout { flex-wrap: wrap; justify-content: center; text-align: center; column-gap: 12px; row-gap: 0; }
   [data-mountain="wolf-creek"] #tools { flex-flow: column nowrap; justify-content: flex-start; align-items: flex-end; padding-top: max(134px, calc(env(safe-area-inset-top) + 120px)); }
 }
+@media (max-width: 640px) and (max-height: 740px) and (min-height: 431px) and (pointer: coarse) {
+  /* A short phone: the column of buttons reaches down beside the avalanche meter. */
+  [data-mountain="wolf-creek"] #tools { gap: 4px; }
+  [data-mountain="wolf-creek"] #danger { --w: min(240px, 100vw - 186px); width: var(--w); left: calc(14px + var(--w) / 2); }
+}
 @media (max-height: 430px) {
   @media (pointer: coarse) { #tools { padding-top: max(130px, calc(env(safe-area-inset-top) + 116px)); } }
   @media (pointer: coarse) { #callouts { top: max(182px, calc(env(safe-area-inset-top) + 168px)); } }
   @media (pointer: coarse) { [data-mountain="wolf-creek"] #tools { justify-content: flex-end; padding-left: calc(var(--pad) + 170px); } }
-  @media (pointer: coarse) and (max-width: 790px) { [data-mountain="wolf-creek"] #callouts { top: max(234px, calc(env(safe-area-inset-top) + 220px)); } }
+  @media (pointer: coarse) and (max-width: 790px) { #callouts, [data-mountain="wolf-creek"] #callouts { top: max(234px, calc(env(safe-area-inset-top) + 220px)); } }
   .picks { display: grid; grid-template-columns: auto auto; justify-content: start; } .picks .peaks { grid-row: 2; grid-column: 1 / 3; } .picks .together { grid-row: 1; grid-column: 2; }
   .picks .pick button { grid-template-columns: 1fr; padding: 7px 12px; white-space: nowrap; } .picks svg { display: none; } .picks .pick b { font-size: 16px; } .picks .pick span { font-size: 12px; }
   #resort svg { width: 96px; margin-top: 4px; }
