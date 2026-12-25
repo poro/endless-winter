@@ -577,6 +577,8 @@ function boot() {
     shop: {
       get open() { return shop.open; }, get phase() { return shop.phase; }, get look() { return { ...look }; }, get jokes() { return shop.told; }, get left() { return shop.deck.left.length; },
       enter: () => { visit(); return shop.open; }, close: () => shop.leave(), choose: (kind, id) => shop.choose(kind, id), craft: (c) => shop.craft(c), joke: () => { shop.tell(); return shop.joke; }, get spots() { const k = Math.floor(rider.d / world.zlen); return [...Array(12)].flatMap((_, i) => world.shops(k + i)); },
+      /** The close-up: tab, close (0 fitting room, 1 Design close-up), stage (free part of the screen in pixels), q (how the gear is turned), box (where the gear is on screen, in pixels), ready (graphic painted). */
+      get inspect() { return shop.inspect; }, resetView: () => shop.home(),
     },
     /** Progress and the till. Kinds as in shop. buy, sell and craftCustom return { ok, ... } with a reason when ok is false. */
     prog: {

@@ -228,6 +228,11 @@ dt { font-weight: 700; color: var(--warm); }
 #shop { position: fixed; inset: 0; z-index: 4; visibility: hidden; --side: clamp(350px, 34vw, 430px); --cocoa: 36 19 10; }
 .in-shop #shop { visibility: visible; }
 #shop-stage { position: absolute; inset: 0; touch-action: none; cursor: grab; } #shop-stage:active { cursor: grabbing; }
+#shop-stage { user-select: none; -webkit-user-select: none; }
+#inspect { position: absolute; display: flex; align-items: center; gap: 10px; padding: 12px; pointer-events: none; font-size: 14px; } #inspect[hidden] { display: none; }
+#inspect span { color: #ffe9cc; text-shadow: 0 1px 4px rgb(0 0 0 / .8); transition: opacity .4s; } #inspect.used span { opacity: 0; }
+#inspect button { min-height: 44px; padding: 8px 14px; border-radius: 12px; font-size: 14px; font-weight: 650; color: #fff; background: rgb(var(--cocoa) / .82); box-shadow: inset 0 0 0 1px rgb(255 240 215 / .28); pointer-events: auto; }
+.close-up #gus { visibility: hidden; } .close-up #bubble::after { display: none; }
 #gus { position: absolute; left: 0; top: 0; background: none; border-radius: 24px; }
 #bubble, #bubble-room { position: absolute; top: max(16px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); width: min(520px, calc(100vw - var(--side) - 60px)); }
 #bubble-room { height: 112px; visibility: hidden; }
@@ -353,6 +358,10 @@ dt { font-weight: 700; color: var(--warm); }
   /* The whole design form at a glance: craft, graphic, three rows of colours, then the name. */
   .pip span { max-width: 6em; }
   .designing #shop-items { height: min(42vh, 354px); }
+  /* Gus keeps it short, so that the skis or board get the room. */
+  .close-up #bubble { font-size: 14px; padding: 7px 14px 8px; border-radius: 14px; top: max(10px, env(safe-area-inset-top)); } .close-up #bubble small { display: inline; margin-right: 4px; } .close-up #bubble p { display: inline; min-height: 0; } .close-up #bubble-room { height: 54px; top: max(10px, env(safe-area-inset-top)); }
+  #shop:not(.close-up) #inspect span { display: none; }
+  .close-up #inspect { padding: 6px 10px; font-size: 13px; } .close-up #inspect button { padding: 6px 12px; font-size: 13px; min-height: 40px; }
   .designing #deal p { display: none; } #shop .designing footer button { min-height: 46px; }
   #design { gap: 6px; padding: 0; } #design .field { gap: 2px; } #design button { min-height: 40px; }
   #design .field:first-child { grid-template-columns: 1fr auto; align-items: center; gap: 8px; } #design .field:first-child .perks { flex-direction: column; }

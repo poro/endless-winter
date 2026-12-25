@@ -31,7 +31,7 @@ void main(){
 }`;
 
 export const MODEL_FS = HEAD + SKY + SHADOW + GLITTER + `
-uniform sampler2D uNoise; uniform float uShells, uFade, uWhite, uCamY; uniform vec2 uCamW;
+uniform sampler2D uNoise, uArt; uniform float uInk, uShells, uFade, uWhite, uCamY; uniform vec2 uCamW;
 in vec3 vPos, vN; in vec4 vC, vE; in float vShell; out vec4 o;
 void main(){
   float dist = length(vPos); vec3 V = -vPos/dist, N = normalize(vN);
@@ -39,6 +39,10 @@ void main(){
   if(uFade>0. && dist < uFade && ign > (dist-uFade*.35)/(uFade*.65)) discard; // melt scenery that blocks the lens
   bool needles = vE.w<-.5 && vE.w>-1.5, glow = vE.w<=-2.;
   float gloss = vC.a, ao = 1.; vec3 c = vC.rgb;
+  if(uInk>.5 && vE.w>2.5){                                                  // skis and boards up close wear a real picture
+    c = texture(uArt, vE.xy).rgb*.86;                                       // ... in the colours of the swatches: undo the film curve of the post pass
+    vec3 a = 2.51-2.43*c, b = .59*c-.03; c = (b+sqrt(b*b+.56*a*c))/(2.*a);
+  }
   if(needles){
     float comb = fract(abs(vE.x)*3.+vE.y*11.), edge = abs(vE.x)+vE.y*.10;
     if(edge > 1.02-.42*comb && dist<130.) discard;

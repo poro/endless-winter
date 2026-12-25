@@ -272,6 +272,13 @@ export function gearMesh(kind, id, fine = 0) { // fine: 0 on the slope, 1 in the
   if (item.custom && cache.size > 40) cache.delete(cache.keys().next().value);
   return mesh;
 }
+/** Only the shape of a ski or board, fine enough for a close-up. s runs once round it, top sheet first, and t from tail to tip: where the Artwork goes. */
+const shapeCache = new Map();
+export function gearShape(shape) {
+  const key = Object.values(shape).join();
+  if (!shapeCache.has(key)) shapeCache.set(key, plank({ ...shape, color: null, N: 200, M: 64 }));
+  return shapeCache.get(key);
+}
 /** Add one ski or board to a builder. X, U and F are its right, top and tip directions. */
 export function addGear(b, mesh, o, X, U, F, scale = 1, gloss = 0.72) {
   const base = b.n;
@@ -284,15 +291,16 @@ export function addGear(b, mesh, o, X, U, F, scale = 1, gloss = 0.72) {
 
 /** Flat board outline with sidecut and upturned ends. Local axes: x right, y up, z forward. */
 function plank({ L, w, waist, tail, th, rise, color, N = 44, M = 14 }) {
-  const p = [], n = [], c = [], idx = [];
+  const p = [], n = [], c = [], idx = [], along = [], round = [];
   const half = (t) => { const a = Math.abs(t), k = t > 0 ? 0.80 : 0.88; return (w - waist * (1 - Math.min(1, (a / 0.8) ** 2))) * Math.sqrt(Math.max(1 - Math.pow(Math.max(0, (a - k) / (1 - k)), 2), 0.0004)); };
   const y = (t) => { const a = Math.max(0, Math.abs(t) - 0.72) / 0.28; return rise * a * a * (t > 0 ? 1 : tail); };
   for (let i = 0; i <= N; i++) {
-    const t = (i / N) * 2 - 1, slope = (y(Math.min(t + 0.01, 1)) - y(Math.max(t - 0.01, -1))) / (0.02 * L);
+    const u = (i / N) * 2 - 1, t = color ? u : Math.sin(u * Math.PI / 2), slope = (y(Math.min(t + 0.01, 1)) - y(Math.max(t - 0.01, -1))) / (0.02 * L);
     for (let j = 0; j <= M; j++) {
       const a = (j / M) * TAU, cs = Math.cos(a), sn = Math.sin(a), top = sn > 0;
       p.push([cs * half(t), y(t) + Math.sign(sn) * Math.pow(Math.abs(sn), 0.4) * th, t * L]);
       n.push(norm(Math.abs(cs) > 0.95 ? [cs, 0, 0] : [cs * 0.15, Math.sign(sn), -slope * Math.sign(sn)]));
+      if (!color) { along.push(t); round.push(j <= M / 2 ? (1 - cs) / 4 : 0.75 + cs / 4); continue; } // smaller steps towards the round ends
       // Average a few samples, so that slanted edges in the artwork stay smooth.
       const q = [0, 0, 0], dt = 0.36 / N * 2, dx = 0.36 * Math.PI * 2 / M * Math.max(Math.abs(sn), 0.25);
       for (const a2 of [-1, 0, 1]) for (const b2 of [-1, 0, 1]) { const k = color(t + a2 * dt, Math.max(-1, Math.min(1, cs + b2 * dx)), top); q[0] += k[0] / 9; q[1] += k[1] / 9; q[2] += k[2] / 9; }
@@ -301,5 +309,5 @@ function plank({ L, w, waist, tail, th, rise, color, N = 44, M = 14 }) {
   }
   const W = M + 1;
   for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * W + j, q = a + W; idx.push(a, q, a + 1, a + 1, q, q + 1); }
-  return { p, n, c, i: idx };
+  return { p, n, c, i: idx, t: along, s: round };
 }

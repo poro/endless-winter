@@ -242,7 +242,7 @@ export class Renderer {
   }
 
   resize() {
-    const gl = this.gl, c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, this.quality > 0.8 ? 1.75 : 1.5) * this.scale;
+    const gl = this.gl, c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, this.sharp ? 2.25 : this.quality > 0.8 ? 1.75 : 1.5) * this.scale;
     const w = Math.max(2, Math.round(c.clientWidth * dpr)), h = Math.max(2, Math.round(c.clientHeight * dpr));
     if (this.w === w && this.h === h) return;
     c.width = this.w = w;
@@ -269,11 +269,19 @@ export class Renderer {
     for (let i = 1; i <= 6; i++) { const bw = Math.max(1, w >> i), bh = Math.max(1, h >> i); this.bloom.push(target(gl, texture(gl, bw, bh, { format }), bw, bh)); }
   }
 
+  /** Full resolution for looking at gear in the shop, and back to what the slope was running at. Call it behind the fade: the buffers are made anew. */
+  crisp(on) {
+    if (!!this.sharp === on || this.quality < 0.5) return;
+    this.sharp = on;
+    if (on) { this.was = this.scale; this.scale = 1; } else this.scale = this.was;
+    this.avg = 14; this.cool = 200;
+  }
   /** Drop or raise the internal resolution to hold a smooth frame rate. */
   adapt(ms) {
     this.avg = (this.avg || 14) * 0.97 + Math.min(ms, 80) * 0.03;
     this.cool = (this.cool || 200) - 1;
     if (this.cool > 0) return;
+    if (this.sharp) { if (this.avg > 30 && this.scale > 0.7) { this.scale = Math.max(0.7, this.scale * 0.85); this.cool = 90; } return; } // the picture barely moves in here: sharp comes before smooth
     if (this.avg > 21 && this.scale > 0.45) { this.scale = Math.max(0.45, this.scale * 0.85); this.cool = 90; }
     else if (this.avg < 11 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.1); this.cool = 240; }
   }
@@ -400,7 +408,7 @@ export class Renderer {
     gl.viewport(0, 0, this.w, this.h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
 
-    use(gl, prog.model, common);
+    use(gl, prog.model, common, { uArt: this.noise, uInk: 0 });
     this.drawModels(prog.model, v, eye, false);
 
     if (this.signs) {
@@ -492,7 +500,20 @@ export class Renderer {
     this.full(null, this.w, this.h);
   }
 
-  /** Inside the Ski & Bow Rack. v: eye, right, up, fwd, tan, shift (of the lens, in half screens), time, pal, bodies. */
+  /** The picture on a close-up ski or board: { w, h, data, version }, sRGB. */
+  artwork(a) {
+    const gl = this.gl, had = (this.arts ??= new Map()).get(a.w);
+    if (had?.version === a.version) return had.tex;
+    const tex = had?.tex ?? texture(gl, a.w, a.h, { format: gl.SRGB8_ALPHA8, wrap: gl.REPEAT, wrapT: gl.CLAMP_TO_EDGE, mips: true }), aniso = !had && gl.getExtension('EXT_texture_filter_anisotropic');
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, a.w, a.h, gl.RGBA, gl.UNSIGNED_BYTE, a.data);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    this.arts.set(a.w, { tex, version: a.version });
+    return tex;
+  }
+
+  /** Inside the Ski & Bow Rack. v: hush (0 to 1: how far the lights go down around bodies with star set), eye, right, up, fwd, tan, shift (of the lens, in half screens), time, pal, bodies. */
   room(v) {
     const { gl, prog } = this, { eye, time, pal, tan } = v;
     this.resize();
@@ -501,7 +522,7 @@ export class Renderer {
     P[8] = -v.shift[0]; P[9] = -v.shift[1];
     this.view = { eye, right: v.right, up: v.up, fwd: v.fwd, tan, aspect, shift: v.shift };
     for (const o of v.bodies) o.mesh = o.still && this.dyn.get(o.key) || this.dynamic(o.key, o.builder);
-    const people = (p) => { for (const o of v.bodies) this.single(o.mesh, p, [o.origin[0] - eye[0], o.origin[1] - eye[1], o.origin[2] - eye[2]]); };
+    const people = (p, star) => { for (const o of v.bodies) if (star === undefined || !!o.star === star) this.single(o.mesh, p, [o.origin[0] - eye[0], o.origin[1] - eye[1], o.origin[2] - eye[2]], o.matrix); }, art = this.artwork(v.art);
     const plain = { uClock: 0, uSway: 0, uShells: 0, uFade: 0, uWhite: 0 }, R = norm(cross([0, 1, 0], LAMP)), SM = this.shadowMatrix(eye, [0.3, 0.8, -0.8], 5, 9, [R, cross(LAMP, R), LAMP]);
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow.fbo);
@@ -517,12 +538,29 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaa);
     gl.viewport(0, 0, this.w, this.h);
     gl.clearColor(0.05, 0.028, 0.015, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    use(gl, prog.model, common, plain);
+    use(gl, prog.model, common, plain, { uArt: this.noise, uInk: 0 });
     for (const m of this.inside) this.single(m, prog.model, off);
-    people(prog.model);
+    people(prog.model, false);
     gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.decals(ROOM_SIGNS, eye, common);
-    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
+    if (v.hush > 0.004) {
+      // Turn the room down and let it go out of focus: a small copy of the picture so far goes over it.
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.scene.fbo);
+      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      const soft = [this.scene, ...this.bloom.slice(0, this.h > 1300 ? 4 : 3)], pass = (sh, from, to) => { use(gl, sh, { uTex: from.tex, uTexel: [1 / from.w, 1 / from.h] }); this.full(to.fbo, to.w, to.h); };
+      for (let i = 1; i < soft.length; i++) pass(prog.down, soft[i - 1], soft[i]);
+      for (let i = soft.length - 1; i > 1; i--) pass(prog.up, soft[i], soft[i - 1]);
+      gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, v.hush); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      pass(prog.up, soft[1], { fbo: this.msaa, w: this.w, h: this.h });
+      const dark = 1 - 0.45 * v.hush; gl.blendColor(dark, dark, dark, 1); gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
+      this.full(this.msaa, this.w, this.h);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    gl.disable(gl.BLEND); gl.depthMask(true);
+    use(gl, prog.model, common, plain, { uArt: art, uInk: 1 });
+    people(prog.model, true);
+    set(gl, prog.model, { uInk: 0, uArt: this.noise }); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
     this.develop(common, { uFrost: 0, uVeil: 0, uClear: this.clear.tex, uAspect: aspect, uSpeed: 0, uExposure: pal.exp, uShaft: [0, 0, 0], uSunUv: [0, 0], uSunVis: 0 });
   }
 }
